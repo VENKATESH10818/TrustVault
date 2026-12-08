@@ -23,7 +23,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       <p>
         Signed in as <strong>{user.full_name}</strong> ({user.email}) — Role: <code>{user.role}</code>
       </p>
-      <p>Phase 1 security foundation active. Document upload and sharing workflows arrive in Phase 2.</p>
+      <p>
+        Phase 1 security foundation active. Document management UI is planned for Phase 2; private
+        upload, sharing, and authorization APIs are available in the backend.
+      </p>
     </section>
   );
 }

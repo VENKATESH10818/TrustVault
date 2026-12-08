@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
 from app.models.document_share import SharePermission
 
@@ -14,6 +14,15 @@ class ShareCreateRequest(BaseModel):
     recipient_email: EmailStr
     permission: SharePermission
     expires_at: datetime | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def require_timezone_on_expiration(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError("Expiration timestamp must include a timezone.")
+        if value is not None and value <= datetime.now(timezone.utc):
+            raise ValueError("Expiration timestamp must be in the future.")
+        return value
 
 
 class ShareResponse(BaseModel):

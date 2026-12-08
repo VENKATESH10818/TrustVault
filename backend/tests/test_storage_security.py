@@ -25,6 +25,7 @@ def test_private_storage_cannot_be_accessed_directly_over_http(
         "subdir/secret.pdf",
         "subdir\\secret.pdf",
         "evil\x00.pdf",
+        "evil\r\n.pdf",
         "..",
         ".",
         "",

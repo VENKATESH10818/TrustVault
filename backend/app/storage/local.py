@@ -28,6 +28,9 @@ def sanitize_display_filename(filename: str) -> str:
     if not filename or "\x00" in filename:
         raise StorageValidationError("Invalid filename.")
 
+    if any(ord(character) < 32 or ord(character) == 127 for character in filename):
+        raise StorageValidationError("Invalid filename: control characters are forbidden.")
+
     if "/" in filename or "\\" in filename or ".." in filename:
         raise StorageValidationError("Invalid filename: path traversal characters are forbidden.")
 
@@ -104,7 +107,8 @@ class LocalPrivateStorage(StorageBackend):
         storage_key = uuid.uuid4().hex
         target_path = self._resolve_safe_path(storage_key)
 
-        target_path.write_bytes(content)
+        with target_path.open("xb") as stored_file:
+            stored_file.write(content)
         checksum = hashlib.sha256(content).hexdigest()
 
         return StoredObject(

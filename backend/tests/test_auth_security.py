@@ -57,6 +57,23 @@ def test_session_secrets_are_never_stored_in_plaintext(client: TestClient, db_se
     assert len(session_row.token_hash) == 64
 
 
+def test_auth_cookies_have_expected_security_attributes(client: TestClient) -> None:
+    _register_user(client, "cookies@example.com")
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "cookies@example.com", "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 200
+
+    cookies = [value.lower() for value in response.headers.get_list("set-cookie")]
+    session_cookie = next(value for value in cookies if settings.SESSION_COOKIE_NAME in value)
+    csrf_cookie = next(value for value in cookies if settings.CSRF_COOKIE_NAME in value)
+    assert "httponly" in session_cookie
+    assert "samesite=lax" in session_cookie
+    assert "httponly" not in csrf_cookie
+    assert "samesite=lax" in csrf_cookie
+
+
 def test_unauthenticated_requests_are_rejected(client: TestClient) -> None:
     fake_doc_id = uuid.uuid4()
     assert client.get("/api/v1/auth/me").status_code == 401

@@ -6,12 +6,14 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.main import app
+from app.models import Base
 from app.routers.documents import get_storage_backend
 from app.services.auth_service import login_rate_limiter
 from app.storage.local import LocalPrivateStorage
@@ -22,39 +24,80 @@ settings = get_settings()
 def _assert_isolated_test_db(test_url: str, prod_url: str) -> None:
     if not test_url:
         raise RuntimeError("TEST_DATABASE_URL must be configured.")
-    if test_url == prod_url:
+    test_parsed = urlparse(test_url)
+    prod_parsed = urlparse(prod_url)
+
+    def identity(parsed):
+        if parsed.scheme.startswith("sqlite"):
+            return (parsed.scheme.split("+", 1)[0], parsed.path or parsed.netloc)
+        return (
+            parsed.scheme.split("+", 1)[0],
+            (parsed.hostname or "").lower(),
+            parsed.port or 5432,
+            parsed.path,
+        )
+
+    test_identity = identity(test_parsed)
+    if test_identity == identity(prod_parsed):
         raise RuntimeError("SAFETY GUARD: TEST_DATABASE_URL must NEVER match DATABASE_URL.")
-    db_name = urlparse(test_url).path.lstrip("/")
-    if "test" not in db_name.lower():
+    db_name = (test_parsed.path or test_parsed.netloc).strip("/").lower()
+    if test_parsed.scheme.startswith("sqlite") and db_name in ("", ":memory:"):
+        return
+    if "test" not in db_name:
         raise RuntimeError(f"SAFETY GUARD: Test database '{db_name}' must contain 'test' in its name.")
 
 
 _assert_isolated_test_db(settings.TEST_DATABASE_URL, settings.DATABASE_URL)
 
-test_engine = create_engine(settings.TEST_DATABASE_URL, pool_pre_ping=True, future=True)
+engine_options = {"pool_pre_ping": True, "future": True}
+if settings.TEST_DATABASE_URL.startswith("sqlite"):
+    engine_options["connect_args"] = {"check_same_thread": False}
+    if ":memory:" in settings.TEST_DATABASE_URL:
+        engine_options["poolclass"] = StaticPool
+
+test_engine = create_engine(settings.TEST_DATABASE_URL, **engine_options)
+
+if settings.TEST_DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(test_engine, "connect")
+    def enable_sqlite_foreign_keys(dbapi_connection, connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
 TestingSessionLocal = sessionmaker(bind=test_engine, autocommit=False, autoflush=False, expire_on_commit=False)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def apply_test_migrations() -> Generator[None, None, None]:
-    """Run Alembic migrations on the isolated test database once per test session."""
-    alembic_cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    alembic_cfg.set_main_option("sqlalchemy.url", settings.TEST_DATABASE_URL)
-    command.upgrade(alembic_cfg, "head")
-    yield
+    """Prepare schema in the isolated test database once per test session."""
+    backend_dir = Path(__file__).resolve().parents[1]
+    if settings.TEST_DATABASE_URL.startswith("sqlite"):
+        Base.metadata.create_all(test_engine)
+        yield
+        Base.metadata.drop_all(test_engine)
+    else:
+        alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+        alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        alembic_cfg.set_main_option("sqlalchemy.url", settings.TEST_DATABASE_URL.replace("%", "%%"))
+        command.upgrade(alembic_cfg, "head")
+        yield
     test_engine.dispose()
 
 
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
-    """Provide a clean PostgreSQL session per test, truncating tables before each test."""
+    """Provide a clean isolated database session per test."""
     with test_engine.begin() as conn:
-        conn.execute(
-            text(
-                "TRUNCATE TABLE audit_logs, document_shares, documents, sessions, users "
-                "RESTART IDENTITY CASCADE"
+        if settings.TEST_DATABASE_URL.startswith("sqlite"):
+            for table in reversed(Base.metadata.sorted_tables):
+                conn.execute(table.delete())
+        else:
+            conn.execute(
+                text(
+                    "TRUNCATE TABLE audit_logs, document_shares, documents, sessions, users "
+                    "RESTART IDENTITY CASCADE"
+                )
             )
-        )
     login_rate_limiter.clear_all()
 
     session = TestingSessionLocal()

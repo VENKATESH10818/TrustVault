@@ -2,15 +2,19 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+ENV_FILE = PROJECT_ROOT / ".env" if (PROJECT_ROOT / "backend").is_dir() else None
 
 
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ENV_FILE,
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
@@ -42,6 +46,28 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MiB
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+
+    @model_validator(mode="after")
+    def validate_security_settings(self) -> "Settings":
+        if self.SESSION_TTL_MINUTES < 1:
+            raise ValueError("SESSION_TTL_MINUTES must be positive.")
+        if self.LOGIN_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:
+            raise ValueError("Login rate-limit values must be positive.")
+        if self.MAX_UPLOAD_SIZE_BYTES < 1:
+            raise ValueError("MAX_UPLOAD_SIZE_BYTES must be positive.")
+        if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
+            raise ValueError("SameSite=None cookies must be Secure.")
+        if self.ENVIRONMENT == "production":
+            if self.DEBUG:
+                raise ValueError("DEBUG must be disabled in production.")
+            if not self.COOKIE_SECURE:
+                raise ValueError("COOKIE_SECURE must be enabled in production.")
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Wildcard CORS origins are not allowed in production.")
+            normalized_secret = self.SECRET_KEY.lower().replace("_", "-")
+            if "change-me" in normalized_secret or normalized_secret.startswith("dev-only-"):
+                raise ValueError("SECRET_KEY must be replaced with a unique secret in production.")
+        return self
 
 
 @lru_cache

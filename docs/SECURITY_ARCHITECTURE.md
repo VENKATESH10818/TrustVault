@@ -137,3 +137,14 @@ flowchart TD
   - Physical files are stored under a 32-character hex UUIDv4 (`storage_key`).
   - `_resolve_safe_path` enforces regex validation (`^[a-f0-9]{32}$`) and `Path.resolve().is_relative_to(root_dir)`.
 - **Content & Size Validation**: Strict extension allowlist (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.txt`) paired with magic-byte / UTF-8 content verification and `MAX_UPLOAD_SIZE_BYTES` enforcement.
+
+## 6. Phase 1 API Workflows
+
+- `POST /api/v1/documents` requires a valid session and CSRF token. The request size read is capped, file name/extension/content are validated, and only the authenticated session user can become the owner. The storage key and password/session secrets are never returned.
+- `POST /api/v1/documents/{id}/shares` and `DELETE /api/v1/documents/{id}/shares/{share_id}` require a session, CSRF token, and a live `SHARE` authorization check. Share revocation updates `revoked_at`; it does not delete the row.
+- `GET /api/v1/documents/{id}/download` re-runs authorization against the current database state before reading private storage. The response is an attachment with a safely encoded display filename.
+- Upload metadata and audit records are committed together; if metadata persistence fails, the newly written object is removed.
+
+The local test fixture can use isolated in-memory SQLite when PostgreSQL is unavailable, but that path creates schema from SQLAlchemy metadata and does not exercise Alembic/PostgreSQL-specific behavior. PostgreSQL tests use Alembic migrations and a dedicated database whose endpoint/name must differ from production. The in-memory login limiter is suitable for local/single-worker operation only; multi-worker deployments require a shared rate-limit backend.
+
+Production configuration rejects the development secret, debug mode, insecure session cookies, and `SameSite=None` without `Secure`. Secrets must be supplied through the environment and never committed.

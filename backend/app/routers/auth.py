@@ -91,8 +91,19 @@ def logout(
         ip_address=_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    response.delete_cookie(key=settings.SESSION_COOKIE_NAME, path="/")
-    response.delete_cookie(key=settings.CSRF_COOKIE_NAME, path="/")
+    response.delete_cookie(
+        key=settings.SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+    )
+    response.delete_cookie(
+        key=settings.CSRF_COOKIE_NAME,
+        path="/",
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+    )
     return MessageResponse(message="Logged out successfully.")
 
 

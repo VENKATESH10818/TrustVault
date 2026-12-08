@@ -44,8 +44,8 @@ def test_unique_email_constraint(db_session: Session) -> None:
     _make_user(db_session, "dup@example.com")
     db_session.commit()
 
-    _make_user(db_session, "dup@example.com")
     with pytest.raises(IntegrityError):
+        _make_user(db_session, "dup@example.com")
         db_session.commit()
     db_session.rollback()
 
