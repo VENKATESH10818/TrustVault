@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: trustvault-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trustvault_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trustvault_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-trustvault}
+    ports:
+      - "5432:5432"
+    volumes:
+      - trustvault_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trustvault_user} -d ${POSTGRES_DB:-trustvault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trustvault-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trustvault_user}:${POSTGRES_PASSWORD:-trustvault_dev_password}@postgres:5432/${POSTGRES_DB:-trustvault}
+      LOCAL_STORAGE_ROOT: /var/lib/trustvault/private_storage
+    ports:
+      - "8000:8000"
+    volumes:
+      - trustvault_storage:/var/lib/trustvault/private_storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: trustvault-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  trustvault_pgdata:
+  trustvault_storage:

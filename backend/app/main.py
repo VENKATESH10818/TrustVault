@@ -1,0 +1,50 @@
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.core.exceptions import TrustVaultError, to_http_exception
+from app.routers import health
+
+settings = get_settings()
+
+
+def create_app() -> FastAPI:
+    """Create and configure the TrustVault FastAPI application."""
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version="0.1.0",
+        docs_url="/docs" if settings.DEBUG else None,
+        redoc_url="/redoc" if settings.DEBUG else None,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-CSRF-Token"],
+    )
+
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next) -> Response:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(TrustVaultError)
+    async def trustvault_exception_handler(request: Request, exc: TrustVaultError) -> JSONResponse:
+        http_exc = to_http_exception(exc)
+        return JSONResponse(
+            status_code=http_exc.status_code,
+            content={"detail": http_exc.detail},
+        )
+
+    app.include_router(health.router, prefix=settings.API_V1_PREFIX)
+    return app
+
+
+app = create_app()
