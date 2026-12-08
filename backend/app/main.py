@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.exceptions import TrustVaultError, to_http_exception
-from app.routers import auth, health, users
+from app.routers import admin, auth, documents, health, users
 
 settings = get_settings()
 
@@ -46,6 +46,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix=settings.API_V1_PREFIX)
     app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
     app.include_router(users.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin.router, prefix=settings.API_V1_PREFIX)
     return app
 
 
