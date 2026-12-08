@@ -5,7 +5,7 @@ A security-first, production-oriented document-sharing platform built with **Fas
 ## Phase 1 Foundation
 
 - Modular backend architecture (`routers`, `services`, `repositories`, `models`, `schemas`, `dependencies`, `storage`, `core`).
-- Normalized PostgreSQL schema with Alembic migrations (`users`, `sessions`, `documents`, `document_shares`, `audit_logs`).
+- Normalized PostgreSQL schema with Alembic migrations (`users`, `sessions`, `documents`, `document_shares`, `audit_logs`, shared login rate-limit counters).
 - Argon2id password hashing, server-side HMAC-hashed sessions, `HttpOnly`/`SameSite` cookies, CSRF protection, and login rate limiting.
 - Live-DB 5-step `AuthorizationService` (no cached authorization decisions).
 - Private `StorageBackend` abstraction with `LocalPrivateStorage` (magic-byte validation, size limits, UUID storage keys, path traversal prevention).
@@ -14,20 +14,22 @@ A security-first, production-oriented document-sharing platform built with **Fas
 
 ## Quick Start (Docker Compose)
 
-1. Copy the environment template and replace both placeholders with strong random values:
+1. Copy the environment template and replace the password/secret placeholders with strong URL-safe random values:
    ```bash
    # PowerShell
    Copy-Item .env.example .env
    # macOS/Linux
    cp .env.example .env
    ```
-   Set `SECRET_KEY` to a cryptographically random value and `POSTGRES_PASSWORD` to a URL-safe random password. Production also requires `COOKIE_SECURE=true` and `DEBUG=false`.
+   Set `SECRET_KEY`, `POSTGRES_ADMIN_PASSWORD`, and `APP_DB_PASSWORD` to unique random values. The database bootstrap creates a restricted application role plus separate `trustvault_dev` and `trustvault_test` databases. Compose only initializes these roles/databases when the PostgreSQL volume is new.
 
 2. Start services (PostgreSQL + Backend + Frontend):
    ```bash
    docker compose up --build
    ```
    PostgreSQL is published only on localhost. The backend applies Alembic migrations before starting.
+
+The backend connects to PostgreSQL using `DATABASE_URL`; tests connect only to `TEST_DATABASE_URL`. To use a native local PostgreSQL installation instead of Compose, create the application role and both databases as a PostgreSQL administrator, then set the URLs in `.env`. Never point `TEST_DATABASE_URL` at the development or production database.
 
 ## Local Development Setup
 
@@ -59,7 +61,7 @@ The Vite dev server proxies `/api` to `http://localhost:8000`; Docker Compose ro
 
 ### Running Security Tests
 
-Tests prefer an isolated PostgreSQL test database (`TEST_DATABASE_URL` in `.env`). The test harness rejects the production database by server/database identity and requires `test` in a persistent test database name:
+Tests run against the dedicated PostgreSQL test database (`TEST_DATABASE_URL` in `.env`). The test harness rejects a URL matching `DATABASE_URL` by server/database identity and requires `test` in a persistent test database name. The fixture applies Alembic migrations and truncates only the designated test database:
 
 ```bash
 cd backend
@@ -77,4 +79,4 @@ pytest
 
 - [Security Architecture & Database Design](docs/SECURITY_ARCHITECTURE.md)
 
-The login rate limiter is process-local; deploy one API worker or add a shared limiter before running multiple production workers.
+Login rate limits use atomic database upserts, so workers share counters through PostgreSQL without a separate Redis service. When the database cannot enforce the limit, login fails closed with HTTP 503; exceeded limits return HTTP 429 and `Retry-After`.

@@ -15,7 +15,6 @@ from app.core.database import get_db
 from app.main import app
 from app.models import Base
 from app.routers.documents import get_storage_backend
-from app.services.auth_service import login_rate_limiter
 from app.storage.local import LocalPrivateStorage
 
 settings = get_settings()
@@ -94,12 +93,11 @@ def db_session() -> Generator[Session, None, None]:
         else:
             conn.execute(
                 text(
-                    "TRUNCATE TABLE audit_logs, document_shares, documents, sessions, users "
+                    "TRUNCATE TABLE audit_logs, document_shares, documents, sessions, "
+                    "login_rate_limits, users "
                     "RESTART IDENTITY CASCADE"
                 )
             )
-    login_rate_limiter.clear_all()
-
     session = TestingSessionLocal()
     try:
         yield session

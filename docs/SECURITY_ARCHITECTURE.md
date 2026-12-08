@@ -83,6 +83,13 @@ erDiagram
         jsonb metadata_json "NOT NULL"
         timestamptz created_at
     }
+
+    LOGIN_RATE_LIMITS {
+        varchar key_hash PK "HMAC-SHA256 digest"
+        integer attempts "CHECK > 0"
+        timestamptz window_started_at
+        timestamptz expires_at
+    }
 ```
 
 ### Key Relationships & Constraints
@@ -122,7 +129,7 @@ flowchart TD
 
 - **Password Hashing**: Argon2id (`time_cost=3`, `memory_cost=65536`, `parallelism=4`) via `argon2-cffi`.
 - **Timing-Safe Login**: Unknown emails execute a dummy Argon2id verification to prevent timing-based user enumeration.
-- **Rate Limiting**: Sliding-window rate limiter on `(client_ip)` and `(client_ip, email)`.
+- **Rate Limiting**: Atomic PostgreSQL upserts count attempts by `(client_ip)` and `(client_ip, email)` in a fixed, expiring window. Keys are HMACed before persistence. All workers use the same `login_rate_limits` table; unavailable rate-limit storage fails closed with HTTP 503. Rejections return HTTP 429 with `Retry-After`.
 - **Cookies**:
   - `trustvault_session`: `HttpOnly`, `SameSite=Lax`, `Secure` (configurable for HTTPS).
   - `trustvault_csrf`: `SameSite=Lax`, `Secure`, paired with required `X-CSRF-Token` header on all state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`), verified in constant time against `sessions.csrf_token_hash`.
@@ -145,6 +152,6 @@ flowchart TD
 - `GET /api/v1/documents/{id}/download` re-runs authorization against the current database state before reading private storage. The response is an attachment with a safely encoded display filename.
 - Upload metadata and audit records are committed together; if metadata persistence fails, the newly written object is removed.
 
-The local test fixture can use isolated in-memory SQLite when PostgreSQL is unavailable, but that path creates schema from SQLAlchemy metadata and does not exercise Alembic/PostgreSQL-specific behavior. PostgreSQL tests use Alembic migrations and a dedicated database whose endpoint/name must differ from production. The in-memory login limiter is suitable for local/single-worker operation only; multi-worker deployments require a shared rate-limit backend.
+The local test fixture can use isolated in-memory SQLite when PostgreSQL is unavailable, but that path creates schema from SQLAlchemy metadata and does not exercise Alembic/PostgreSQL-specific behavior. PostgreSQL tests use Alembic migrations and a dedicated database whose endpoint/name must differ from development or production. The application uses PostgreSQL itself for shared rate limiting; no Redis service is required.
 
 Production configuration rejects the development secret, debug mode, insecure session cookies, and `SameSite=None` without `Secure`. Secrets must be supplied through the environment and never committed.

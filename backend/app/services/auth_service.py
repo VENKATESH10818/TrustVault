@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AuthenticationError, ConflictError
-from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.rate_limit import DatabaseRateLimiter
 from app.core.security import (
     generate_opaque_token,
     hash_password,
@@ -21,7 +21,7 @@ from app.services.audit_service import AuditService
 settings = get_settings()
 
 # Module-level rate limiter for login attempts
-login_rate_limiter = SlidingWindowRateLimiter(
+login_rate_limiter = DatabaseRateLimiter(
     max_attempts=settings.LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
     window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
 )
@@ -83,8 +83,8 @@ class AuthService:
     ) -> tuple[User, str, str]:
         normalized_email = email.strip().lower()
         ip_key = ip_address or "unknown"
-        login_rate_limiter.check_and_record(f"ip:{ip_key}")
-        login_rate_limiter.check_and_record(f"acct:{ip_key}:{normalized_email}")
+        login_rate_limiter.check_and_record(self._db, f"ip:{ip_key}")
+        login_rate_limiter.check_and_record(self._db, f"acct:{ip_key}:{normalized_email}")
 
         user = self._users.get_by_email(normalized_email)
         if user is None:
@@ -139,7 +139,7 @@ class AuthService:
             user_agent=user_agent,
         )
         self._db.commit()
-        login_rate_limiter.reset(f"acct:{ip_key}:{normalized_email}")
+        login_rate_limiter.reset(self._db, f"acct:{ip_key}:{normalized_email}")
         return user, raw_session_token, raw_csrf_token
 
     def logout(

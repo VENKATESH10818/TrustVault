@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
-from app.core.exceptions import TrustVaultError, to_http_exception
+from app.core.exceptions import RateLimitError, TrustVaultError, to_http_exception
 from app.routers import admin, auth, documents, health, users
 
 settings = get_settings()
@@ -38,9 +38,13 @@ def create_app() -> FastAPI:
     @app.exception_handler(TrustVaultError)
     async def trustvault_exception_handler(request: Request, exc: TrustVaultError) -> JSONResponse:
         http_exc = to_http_exception(exc)
+        headers = {}
+        if isinstance(exc, RateLimitError):
+            headers["Retry-After"] = str(exc.retry_after)
         return JSONResponse(
             status_code=http_exc.status_code,
             content={"detail": http_exc.detail},
+            headers=headers,
         )
 
     app.include_router(health.router, prefix=settings.API_V1_PREFIX)

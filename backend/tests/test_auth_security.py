@@ -174,3 +174,4 @@ def test_login_rate_limiting_blocks_brute_force(client: TestClient) -> None:
         json={"email": "ratelimit@example.com", "password": "WrongPassword123!"},
     )
     assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) >= 1

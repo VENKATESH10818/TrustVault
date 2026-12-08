@@ -37,3 +37,9 @@ def test_production_settings_reject_insecure_session_cookies() -> None:
 def test_samesite_none_requires_secure_cookie() -> None:
     with pytest.raises(ValidationError):
         Settings(COOKIE_SAMESITE="none", COOKIE_SECURE=False)
+
+
+def test_development_and_test_database_targets_must_differ() -> None:
+    database_url = "postgresql+psycopg://user:password@localhost:5432/trustvault"
+    with pytest.raises(ValidationError):
+        Settings(DATABASE_URL=database_url, TEST_DATABASE_URL=database_url)

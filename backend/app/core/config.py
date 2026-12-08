@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,8 +39,8 @@ class Settings(BaseSettings):
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
-    DATABASE_URL: str = "postgresql+psycopg://trustvault_user:CHANGE_ME@localhost:5432/trustvault"
-    TEST_DATABASE_URL: str = "postgresql+psycopg://trustvault_user:CHANGE_ME@localhost:5432/trustvault_test"
+    DATABASE_URL: str = Field(min_length=1)
+    TEST_DATABASE_URL: str = Field(min_length=1)
 
     STORAGE_BACKEND: Literal["local"] = "local"
     LOCAL_STORAGE_ROOT: Path = Path("./private_storage")
@@ -49,6 +50,22 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
+        development_target = urlparse(self.DATABASE_URL)
+        test_target = urlparse(self.TEST_DATABASE_URL)
+        development_identity = (
+            development_target.scheme.split("+", 1)[0],
+            (development_target.hostname or "").lower(),
+            development_target.port or 5432,
+            development_target.path,
+        )
+        test_identity = (
+            test_target.scheme.split("+", 1)[0],
+            (test_target.hostname or "").lower(),
+            test_target.port or 5432,
+            test_target.path,
+        )
+        if development_identity == test_identity:
+            raise ValueError("TEST_DATABASE_URL must target a database separate from DATABASE_URL.")
         if self.SESSION_TTL_MINUTES < 1:
             raise ValueError("SESSION_TTL_MINUTES must be positive.")
         if self.LOGIN_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:

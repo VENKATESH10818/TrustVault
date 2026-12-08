@@ -41,8 +41,23 @@ class ConflictError(TrustVaultError):
 class RateLimitError(TrustVaultError):
     """Raised when a client exceeds rate limits."""
 
-    def __init__(self, message: str = "Too many requests. Please try again later.") -> None:
+    def __init__(
+        self,
+        message: str = "Too many requests. Please try again later.",
+        retry_after: int = 1,
+    ) -> None:
+        self.retry_after = max(1, retry_after)
         super().__init__(message, status_code=status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class RateLimitBackendUnavailableError(TrustVaultError):
+    """Raised when shared rate limiting cannot be enforced."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Authentication is temporarily unavailable. Please try again later.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 
 class StorageValidationError(TrustVaultError):
