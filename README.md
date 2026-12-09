@@ -169,3 +169,4 @@ npm audit --omit=dev
 - [Comprehensive Threat Model & Test Matrix](docs/THREATS.md)
 - [AI Development & Security Review Log](docs/PROMPTS.md)
 - [Live Demonstration Script & API Guide](docs/DEMO_GUIDE.md)
+- [Zero-Cost Production Deployment Report](docs/PRODUCTION_DEPLOYMENT_REPORT.md)

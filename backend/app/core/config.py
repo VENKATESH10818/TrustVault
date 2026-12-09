@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MiB
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+    ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1", "testserver"]
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
@@ -132,6 +133,8 @@ class Settings(BaseSettings):
         if self.ENVIRONMENT == "production":
             if self.DEBUG:
                 raise ValueError("DEBUG must be disabled in production.")
+            if "*" in self.ALLOWED_HOSTS:
+                raise ValueError("Wildcard trusted hosts are not allowed in production.")
             if not self.COOKIE_SECURE:
                 raise ValueError("COOKIE_SECURE must be enabled in production.")
             if "*" in self.CORS_ORIGINS:

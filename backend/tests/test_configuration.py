@@ -68,3 +68,15 @@ def test_audit_hmac_secret_is_required_and_migration_role_is_separate() -> None:
             TEST_DATABASE_URL="postgresql+psycopg://app:password@localhost:5432/trustvault_test",
             AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
         )
+
+
+def test_production_settings_reject_wildcard_trusted_hosts() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            ENVIRONMENT="production",
+            SECRET_KEY="a-production-secret-that-is-long-enough-123456",
+            AUDIT_HMAC_SECRET="a-production-audit-secret-long-enough-123456",
+            COOKIE_SECURE=True,
+            CORS_ORIGINS=["https://trustvault.example"],
+            ALLOWED_HOSTS=["*"],
+        )

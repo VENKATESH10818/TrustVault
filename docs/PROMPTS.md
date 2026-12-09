@@ -6,6 +6,12 @@ This document records the actual AI-assisted engineering workflow, design decisi
 
 ## Phase 3 — Adversarial Security Audit & Production Hardening
 
+### 11. Production Storage Persistence Gap Identified Before Deployment
+- **Context**: Independent zero-cost production deployment review found that `STORAGE_BACKEND` only supported `LocalPrivateStorage`, making uploaded documents non-persistent on ephemeral Render/other serverless filesystems.
+- **Finding**: Existing infrastructure could pass local Docker persistence tests yet lose files after a redeploy or spin-down. A deployment-only change that rewrites storage must preserve the existing `StorageBackend` contract and authorization flow.
+- **Correction**: Added `R2PrivateStorage` behind `STORAGE_BACKEND=r2`, retaining the same validation and UUIDv4 storage-key behavior while using Cloudflare R2's S3-compatible API. Added R2 environment placeholders, private-bucket configuration guidance, Cloudflare Pages SPA headers/redirects, and a deployment report. Verified with `test_r2_private_storage_round_trip_and_unpredictable_key`.
+- **Remaining work**: External R2 account/bucket and provider credentials must be created and tested by the project owner; no account credentials or paid resources were added.
+
 ### 1. Dependency Vulnerability Audit (`pip-audit`) Revealed Known CVEs
 - **Context**: During the Phase 3 automated quality and security audit, `pip-audit -r requirements.txt` was run against the pinned backend dependencies.
 - **Finding**: Three pinned packages had known CVEs: `python-multipart==0.0.20` (6 CVEs), `starlette==0.41.3` via `fastapi==0.115.6` (7 CVEs), and `pytest==8.3.4` (1 CVE).
