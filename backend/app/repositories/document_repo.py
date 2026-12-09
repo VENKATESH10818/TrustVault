@@ -19,6 +19,22 @@ class DocumentRepository:
         )
         return self._db.scalar(stmt)
 
+    def get_by_id_including_deleted(self, document_id: uuid.UUID) -> Document | None:
+        return self._db.get(Document, document_id)
+
+    def list_owned_by_user(self, owner_id: uuid.UUID) -> list[Document]:
+        stmt = (
+            select(Document)
+            .where(Document.owner_id == owner_id, Document.is_deleted.is_(False))
+            .order_by(Document.created_at.desc())
+        )
+        return list(self._db.scalars(stmt).all())
+
+    def soft_delete(self, document: Document) -> None:
+        document.is_deleted = True
+        self._db.add(document)
+        self._db.flush()
+
     def create(
         self,
         owner_id: uuid.UUID,

@@ -30,6 +30,10 @@ class Settings(BaseSettings):
         default="dev-only-insecure-change-me-in-production-min-32-chars",
         min_length=32,
     )
+    AUDIT_HMAC_SECRET: str | None = Field(
+        default=None,
+        min_length=32,
+    )
     SESSION_COOKIE_NAME: str = "trustvault_session"
     CSRF_COOKIE_NAME: str = "trustvault_csrf"
     SESSION_TTL_MINUTES: int = 480
@@ -84,6 +88,10 @@ class Settings(BaseSettings):
             normalized_secret = self.SECRET_KEY.lower().replace("_", "-")
             if "change-me" in normalized_secret or normalized_secret.startswith("dev-only-"):
                 raise ValueError("SECRET_KEY must be replaced with a unique secret in production.")
+            if self.AUDIT_HMAC_SECRET is not None:
+                normalized_audit = self.AUDIT_HMAC_SECRET.lower().replace("_", "-")
+                if "change-me" in normalized_audit or normalized_audit.startswith("dev-only-"):
+                    raise ValueError("AUDIT_HMAC_SECRET must be replaced with a unique secret in production.")
         return self
 
 

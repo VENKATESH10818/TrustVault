@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 
@@ -28,6 +29,10 @@ class StorageBackend(ABC):
     @abstractmethod
     def read(self, storage_key: str) -> bytes:
         """Read file bytes for a validated storage key."""
+
+    @abstractmethod
+    def open_stream(self, storage_key: str, chunk_size: int = 65536) -> Iterator[bytes]:
+        """Stream file bytes in chunks for a validated storage key."""
 
     @abstractmethod
     def delete(self, storage_key: str) -> None:

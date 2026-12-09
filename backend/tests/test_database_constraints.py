@@ -93,7 +93,7 @@ def test_partial_unique_share_index_and_live_revocation(db_session: Session) -> 
         document_id=doc.id,
         recipient_id=recipient.id,
         granted_by_id=owner.id,
-        permission=SharePermission.READ,
+        permission=SharePermission.VIEW,
     )
     db_session.add(share1)
     db_session.commit()
@@ -103,21 +103,21 @@ def test_partial_unique_share_index_and_live_revocation(db_session: Session) -> 
         document_id=doc.id,
         recipient_id=recipient.id,
         granted_by_id=owner.id,
-        permission=SharePermission.WRITE,
+        permission=SharePermission.DOWNLOAD,
     )
     db_session.add(dup_share)
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
 
-    # Recipient can READ while share is active, but cannot WRITE
+    # Recipient can VIEW while share is active, but cannot DOWNLOAD
     authz = AuthorizationService(db_session)
     assert authz.authorize_document_access(
-        user=recipient, document_id=doc.id, operation=DocumentOperation.READ
+        user=recipient, document_id=doc.id, operation=DocumentOperation.VIEW
     ).id == doc.id
     with pytest.raises(AuthorizationError):
         authz.authorize_document_access(
-            user=recipient, document_id=doc.id, operation=DocumentOperation.WRITE
+            user=recipient, document_id=doc.id, operation=DocumentOperation.DOWNLOAD
         )
 
     # Revoke share (preserving historical row)
@@ -125,10 +125,10 @@ def test_partial_unique_share_index_and_live_revocation(db_session: Session) -> 
     share1.revoked_by_id = owner.id
     db_session.commit()
 
-    # Immediate revocation: subsequent READ must be denied
+    # Immediate revocation: subsequent VIEW must be denied
     with pytest.raises(AuthorizationError):
         authz.authorize_document_access(
-            user=recipient, document_id=doc.id, operation=DocumentOperation.READ
+            user=recipient, document_id=doc.id, operation=DocumentOperation.VIEW
         )
 
     # Re-sharing after revocation is allowed while preserving share1 history
@@ -136,11 +136,11 @@ def test_partial_unique_share_index_and_live_revocation(db_session: Session) -> 
         document_id=doc.id,
         recipient_id=recipient.id,
         granted_by_id=owner.id,
-        permission=SharePermission.WRITE,
+        permission=SharePermission.DOWNLOAD,
     )
     db_session.add(share2)
     db_session.commit()
 
     assert authz.authorize_document_access(
-        user=recipient, document_id=doc.id, operation=DocumentOperation.WRITE
+        user=recipient, document_id=doc.id, operation=DocumentOperation.DOWNLOAD
     ).id == doc.id

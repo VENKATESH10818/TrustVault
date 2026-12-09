@@ -66,12 +66,33 @@ if settings.TEST_DATABASE_URL.startswith("sqlite"):
 TestingSessionLocal = sessionmaker(bind=test_engine, autocommit=False, autoflush=False, expire_on_commit=False)
 
 
+_SQLITE_AUDIT_TRIGGERS = (
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+    BEFORE UPDATE ON audit_logs
+    BEGIN
+        SELECT RAISE(ABORT, 'audit_logs is append-only: UPDATE is forbidden');
+    END;
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+    BEFORE DELETE ON audit_logs
+    BEGIN
+        SELECT RAISE(ABORT, 'audit_logs is append-only: DELETE is forbidden');
+    END;
+    """,
+)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def apply_test_migrations() -> Generator[None, None, None]:
     """Prepare schema in the isolated test database once per test session."""
     backend_dir = Path(__file__).resolve().parents[1]
     if settings.TEST_DATABASE_URL.startswith("sqlite"):
         Base.metadata.create_all(test_engine)
+        with test_engine.begin() as conn:
+            for trigger_sql in _SQLITE_AUDIT_TRIGGERS:
+                conn.execute(text(trigger_sql))
         yield
         Base.metadata.drop_all(test_engine)
     else:
@@ -88,8 +109,12 @@ def db_session() -> Generator[Session, None, None]:
     """Provide a clean isolated database session per test."""
     with test_engine.begin() as conn:
         if settings.TEST_DATABASE_URL.startswith("sqlite"):
+            conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_logs_no_update"))
+            conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_logs_no_delete"))
             for table in reversed(Base.metadata.sorted_tables):
                 conn.execute(table.delete())
+            for trigger_sql in _SQLITE_AUDIT_TRIGGERS:
+                conn.execute(text(trigger_sql))
         else:
             conn.execute(
                 text(

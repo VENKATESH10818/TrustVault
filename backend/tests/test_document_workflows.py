@@ -57,7 +57,7 @@ def test_upload_share_download_and_immediate_revocation(
         f"/api/v1/documents/{document['id']}/shares",
         json={
             "recipient_email": recipient["email"],
-            "permission": "read",
+            "permission": "view",
             "expires_at": "2020-01-01T00:00:00Z",
         },
         headers={"X-CSRF-Token": owner_csrf},
@@ -66,7 +66,7 @@ def test_upload_share_download_and_immediate_revocation(
 
     share_response = client.post(
         f"/api/v1/documents/{document['id']}/shares",
-        json={"recipient_email": recipient["email"], "permission": "read"},
+        json={"recipient_email": recipient["email"], "permission": "download"},
         headers={"X-CSRF-Token": owner_csrf},
     )
     assert share_response.status_code == 201, share_response.text
@@ -75,10 +75,13 @@ def test_upload_share_download_and_immediate_revocation(
     recipient_csrf = _login(client, recipient["email"])
     unauthorized_share = client.post(
         f"/api/v1/documents/{document['id']}/shares",
-        json={"recipient_email": owner["email"], "permission": "write"},
+        json={"recipient_email": owner["email"], "permission": "download"},
         headers={"X-CSRF-Token": recipient_csrf},
     )
     assert unauthorized_share.status_code == 403
+    view = client.get(f"/api/v1/documents/{document['id']}/view")
+    assert view.status_code == 200
+    assert view.content == b"private resume content"
     download = client.get(f"/api/v1/documents/{document['id']}/download")
     assert download.status_code == 200
     assert download.content == b"private resume content"
@@ -94,6 +97,7 @@ def test_upload_share_download_and_immediate_revocation(
     assert historical_share.revoked_at is not None
 
     _login(client, recipient["email"])
+    assert client.get(f"/api/v1/documents/{document['id']}/view").status_code == 403
     assert client.get(f"/api/v1/documents/{document['id']}/download").status_code == 403
 
 

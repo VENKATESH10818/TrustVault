@@ -61,7 +61,7 @@ class AuthService:
             role=UserRole.USER,  # Always default to ordinary user
         )
         self._audit.record(
-            action="auth.register",
+            action="REGISTER",
             resource_type="user",
             outcome="success",
             actor_id=user.id,
@@ -90,7 +90,7 @@ class AuthService:
         if user is None:
             verify_password(password, _DUMMY_HASH)
             self._audit.record(
-                action="auth.login",
+                action="LOGIN",
                 resource_type="session",
                 outcome="failure",
                 ip_address=ip_address,
@@ -102,7 +102,7 @@ class AuthService:
 
         if not verify_password(password, user.password_hash) or not user.is_active:
             self._audit.record(
-                action="auth.login",
+                action="LOGIN",
                 resource_type="session",
                 outcome="failure",
                 actor_id=user.id,
@@ -130,7 +130,7 @@ class AuthService:
         )
 
         self._audit.record(
-            action="auth.login",
+            action="LOGIN",
             resource_type="session",
             outcome="success",
             actor_id=user.id,
@@ -151,7 +151,7 @@ class AuthService:
     ) -> None:
         self._sessions.revoke(session)
         self._audit.record(
-            action="auth.logout",
+            action="LOGOUT",
             resource_type="session",
             outcome="success",
             actor_id=session.user_id,

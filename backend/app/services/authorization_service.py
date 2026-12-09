@@ -15,8 +15,9 @@ from app.services.audit_service import AuditService
 class DocumentOperation(str, enum.Enum):
     """Operations that can be performed on a document."""
 
-    READ = "read"
-    WRITE = "write"
+    VIEW = "view"
+    DOWNLOAD = "download"
+    UPDATE = "update"
     DELETE = "delete"
     SHARE = "share"
 
@@ -30,7 +31,7 @@ class AuthorizationService:
     1. Valid authenticated active user (enforced upstream by session dependency).
     2. Document exists and is not deleted.
     3. User is owner, authorized administrator, or has an active non-revoked share.
-    4. Requested operation is permitted by the current permission.
+    4. Requested operation is permitted by the current permission (VIEW vs DOWNLOAD).
     5. Share has not been revoked or expired.
     """
 
@@ -49,40 +50,55 @@ class AuthorizationService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> Document:
+        document, _ = self.authorize_with_permission(
+            user=user,
+            document_id=document_id,
+            operation=operation,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        return document
+
+    def authorize_with_permission(
+        self,
+        *,
+        user: User,
+        document_id: uuid.UUID,
+        operation: DocumentOperation,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> tuple[Document, str]:
         document = self._documents.get_active_by_id(document_id)
         if document is None:
             raise NotFoundError("Document not found.")
 
         # Owner has full control over their document
         if document.owner_id == user.id:
-            return document
+            return document, "owner"
 
-        # Authorized administrator access (explicitly audited)
+        # Authorized administrator access
         if user.role == UserRole.ADMIN:
-            self._audit.record(
-                action=f"admin.document.{operation.value}",
-                resource_type="document",
-                outcome="success",
-                actor_id=user.id,
-                resource_id=document.id,
-                ip_address=ip_address,
-                user_agent=user_agent,
-            )
-            return document
+            return document, "admin"
 
-        # Non-owner ordinary users cannot delete or share documents
-        if operation in (DocumentOperation.DELETE, DocumentOperation.SHARE):
-            self._deny(user, document, operation, "insufficient_role_for_operation", ip_address, user_agent)
+        # Non-owner ordinary users cannot update, delete, or share documents
+        if operation in (DocumentOperation.UPDATE, DocumentOperation.DELETE, DocumentOperation.SHARE):
+            self._deny(user, document, operation, "owner_only_operation", ip_address, user_agent)
 
         # Live DB check for active, non-revoked, non-expired share
         share = self._shares.get_active_share(document_id=document.id, recipient_id=user.id)
         if share is None:
             self._deny(user, document, operation, "no_active_share", ip_address, user_agent)
 
-        if operation == DocumentOperation.WRITE and share.permission != SharePermission.WRITE:
-            self._deny(user, document, operation, "read_only_share", ip_address, user_agent)
+        if operation == DocumentOperation.DOWNLOAD and share.permission != SharePermission.DOWNLOAD:
+            self._deny(user, document, operation, "view_only_share", ip_address, user_agent)
 
-        return document
+        if operation == DocumentOperation.VIEW and share.permission not in (
+            SharePermission.VIEW,
+            SharePermission.DOWNLOAD,
+        ):
+            self._deny(user, document, operation, "insufficient_permission", ip_address, user_agent)
+
+        return document, share.permission.value
 
     def _deny(
         self,
@@ -99,6 +115,7 @@ class AuthorizationService:
             outcome="denied",
             actor_id=user.id,
             resource_id=document.id,
+            document_id=document.id,
             ip_address=ip_address,
             user_agent=user_agent,
             metadata={"reason": reason},

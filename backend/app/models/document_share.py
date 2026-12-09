@@ -11,8 +11,8 @@ from app.models.base import Base, TimestampMixin
 class SharePermission(str, enum.Enum):
     """Allowed permission levels for shared documents."""
 
-    READ = "read"
-    WRITE = "write"
+    VIEW = "view"
+    DOWNLOAD = "download"
 
 
 class DocumentShare(TimestampMixin, Base):
