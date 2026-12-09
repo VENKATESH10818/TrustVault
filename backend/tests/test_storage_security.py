@@ -3,6 +3,71 @@ import pytest
 
 from app.core.exceptions import StorageValidationError
 from app.storage.local import LocalPrivateStorage
+from app.storage.r2 import R2PrivateStorage
+import io
+from botocore.exceptions import ClientError
+
+
+class _FakeR2Body:
+    def __init__(self, content: bytes) -> None:
+        self._content = io.BytesIO(content)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._content.read(size)
+
+
+class _FakeR2Client:
+    def __init__(self) -> None:
+        self.objects: dict[str, dict] = {}
+
+    def put_object(self, **kwargs) -> None:
+        self.objects[kwargs["Key"]] = dict(kwargs)
+
+    def get_object(self, **kwargs):
+        key = kwargs["Key"]
+        if key not in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "404", "Message": "Not Found"}},
+                "GetObject",
+            )
+        return {"Body": _FakeR2Body(self.objects[key]["Body"])}
+
+    def delete_object(self, **kwargs) -> None:
+        self.objects.pop(kwargs["Key"], None)
+
+    def head_object(self, **kwargs) -> dict:
+        key = kwargs["Key"]
+        if key not in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "404", "Message": "Not Found"}},
+                "HeadObject",
+            )
+        return {}
+
+
+def test_r2_private_storage_round_trip_and_unpredictable_key() -> None:
+    client = _FakeR2Client()
+    storage = R2PrivateStorage(
+        account_id="example",
+        access_key_id="key",
+        secret_access_key="secret",
+        bucket_name="private-documents",
+        max_size_bytes=1024 * 1024,
+        client=client,
+    )
+
+    stored = storage.save(
+        filename="report.txt",
+        content=b"private r2 document",
+        declared_content_type="text/plain",
+    )
+
+    assert len(stored.storage_key) == 32
+    assert storage.read(stored.storage_key) == b"private r2 document"
+    assert storage.exists(stored.storage_key)
+
+    storage.delete(stored.storage_key)
+    assert not storage.exists(stored.storage_key)
 
 
 def test_private_storage_cannot_be_accessed_directly_over_http(

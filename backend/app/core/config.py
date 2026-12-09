@@ -48,8 +48,13 @@ class Settings(BaseSettings):
     TEST_DATABASE_URL: str | None = None
     TEST_MIGRATION_DATABASE_URL: str | None = None
 
-    STORAGE_BACKEND: Literal["local"] = "local"
+    STORAGE_BACKEND: Literal["local", "r2"] = "local"
     LOCAL_STORAGE_ROOT: Path = Path("./private_storage")
+    R2_ACCOUNT_ID: str | None = None
+    R2_ACCESS_KEY_ID: str | None = None
+    R2_SECRET_ACCESS_KEY: str | None = None
+    R2_BUCKET_NAME: str | None = None
+    R2_ENDPOINT_URL: str | None = None
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MiB
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
@@ -110,6 +115,18 @@ class Settings(BaseSettings):
             raise ValueError("Registration rate-limit values must be positive.")
         if self.MAX_UPLOAD_SIZE_BYTES < 1:
             raise ValueError("MAX_UPLOAD_SIZE_BYTES must be positive.")
+        if self.STORAGE_BACKEND == "r2":
+            r2_values = (
+                self.R2_ACCOUNT_ID,
+                self.R2_ACCESS_KEY_ID,
+                self.R2_SECRET_ACCESS_KEY,
+                self.R2_BUCKET_NAME,
+            )
+            if any(not value for value in r2_values):
+                raise ValueError(
+                    "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, "
+                    "and R2_BUCKET_NAME are required when STORAGE_BACKEND=r2."
+                )
         if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
             raise ValueError("SameSite=None cookies must be Secure.")
         if self.ENVIRONMENT == "production":

@@ -29,6 +29,7 @@ from app.services.document_service import DocumentService
 from app.services.sharing_service import SharingService
 from app.storage.base import StorageBackend
 from app.storage.local import LocalPrivateStorage
+from app.storage.r2 import R2PrivateStorage
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 settings = get_settings()
@@ -42,6 +43,15 @@ _PRIVATE_DELIVERY_HEADERS = {
 
 def get_storage_backend() -> StorageBackend:
     """Provide the configured private storage backend."""
+    if settings.STORAGE_BACKEND == "r2":
+        return R2PrivateStorage(
+            account_id=settings.R2_ACCOUNT_ID or "",
+            access_key_id=settings.R2_ACCESS_KEY_ID or "",
+            secret_access_key=settings.R2_SECRET_ACCESS_KEY or "",
+            bucket_name=settings.R2_BUCKET_NAME or "",
+            max_size_bytes=settings.MAX_UPLOAD_SIZE_BYTES,
+            endpoint_url=settings.R2_ENDPOINT_URL,
+        )
     return LocalPrivateStorage(
         root_dir=settings.LOCAL_STORAGE_ROOT,
         max_size_bytes=settings.MAX_UPLOAD_SIZE_BYTES,
