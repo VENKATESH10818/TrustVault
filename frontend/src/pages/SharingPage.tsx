@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
 import type {
@@ -27,7 +27,7 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
   const [revokeTarget, setRevokeTarget] = useState<ShareDetail | null>(null);
   const [revoking, setRevoking] = useState(false);
 
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -42,11 +42,11 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [documentId]);
 
   useEffect(() => {
     void loadAll();
-  }, [documentId]);
+  }, [documentId, loadAll]);
 
   useEffect(() => {
     let active = true;

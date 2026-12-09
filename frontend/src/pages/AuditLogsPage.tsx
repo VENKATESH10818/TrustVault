@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { User } from "../types/auth";
 import type { AuditLogEntry, AuditVerificationResponse } from "../types/models";
@@ -7,11 +7,13 @@ interface AuditLogsPageProps {
   user: User;
 }
 
+const AUDIT_LIMIT = 25;
+
 export function AuditLogsPage({ user }: AuditLogsPageProps) {
   const [items, setItems] = useState<AuditLogEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
-  const limit = 25;
+  const limit = AUDIT_LIMIT;
 
   const [actionFilter, setActionFilter] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
@@ -20,7 +22,7 @@ export function AuditLogsPage({ user }: AuditLogsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [verifyResult, setVerifyResult] = useState<AuditVerificationResponse | null>(null);
 
-  async function loadLogs(nextOffset = offset) {
+  const loadLogs = useCallback(async (nextOffset = offset) => {
     setLoading(true);
     setError(null);
     try {
@@ -39,11 +41,11 @@ export function AuditLogsPage({ user }: AuditLogsPageProps) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [actionFilter, outcomeFilter, docIdFilter, offset, limit]);
 
   useEffect(() => {
     void loadLogs(0);
-  }, [actionFilter, outcomeFilter]);
+  }, [actionFilter, outcomeFilter, docIdFilter, loadLogs]);
 
   async function handleVerifyChain() {
     setError(null);
