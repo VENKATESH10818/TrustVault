@@ -120,7 +120,7 @@ flowchart TD
     C -- Yes --> D{"user.id == document.owner_id?"}
     D -- Yes --> ALLOW["Allow Access (owner)"]
     D -- No --> E{"user.role == ADMIN?"}
-    E -- Yes --> ALLOW_ADMIN["Allow Access (admin)"]
+    E -- Yes --> ALLOW_ADMIN["Allow Access (authorized admin)"]
     E -- No --> G{"Live DB: active share (revoked_at IS NULL, not expired)?"}
     G -- No --> DENY404
     G -- Yes --> F{"Operation is UPDATE, DELETE, or SHARE?"}
@@ -130,7 +130,7 @@ flowchart TD
     H -- No --> ALLOW_SHARE["Allow Access (view/download)"]
 ```
 
-Missing documents and existing documents without an owner/admin/active-share relationship use the same generic 404 response on metadata, view, download, and owner-only document operations. A valid recipient who requests an operation not covered by their active share (for example, downloading a VIEW-only share) receives 403 because they already have a document relationship.
+Missing documents and existing documents without an owner/admin/active-share relationship use the same generic 404 response on metadata, view, download, and owner/admin document operations. Authenticated administrators are authorized alongside owners to manage documents and shares; ordinary users must have an active share and may only perform the operations allowed by that share. A valid recipient who requests an operation not covered by their active share (for example, downloading a VIEW-only share) receives 403 because they already have a document relationship.
 
 ---
 

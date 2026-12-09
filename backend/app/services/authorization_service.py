@@ -76,7 +76,7 @@ class AuthorizationService:
         if document.owner_id == user.id:
             return document, "owner"
 
-        # Authorized administrator access
+        # Administrators are authorized alongside owners for document operations.
         if user.role == UserRole.ADMIN:
             return document, "admin"
 

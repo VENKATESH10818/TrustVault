@@ -230,13 +230,17 @@ def test_g3_view_vs_download_permission_enforcement_and_escalation_rejection(cli
     assert dl_ok.headers["content-disposition"].startswith("attachment;")
 
 
-def test_g4_owner_only_controls_and_admin_boundaries(client: TestClient, db_session: Session) -> None:
+def test_g4_owner_admin_mutations_and_ordinary_user_denials(
+    client: TestClient,
+    db_session: Session,
+) -> None:
     owner = _register(client, "owner_g4@example.com", "Owner")
     shared_user = _register(client, "shared_g4@example.com", "Shared User")
     outsider = _register(client, "outsider_g4@example.com", "Outsider")
 
     owner_csrf = _login(client, owner["email"])
     doc = _upload_txt(client, owner_csrf, title="Owner Controlled")
+    admin_owned_doc = _upload_txt(client, owner_csrf, title="Admin Deletion Target")
     doc_id = doc["id"]
 
     # Owner cannot share with themselves
@@ -320,12 +324,52 @@ def test_g4_owner_only_controls_and_admin_boundaries(client: TestClient, db_sess
     db_session.add(admin_user)
     db_session.commit()
 
-    _login(client, "admin_g4@example.com")
+    admin_csrf = _login(client, "admin_g4@example.com")
     assert client.get("/api/v1/admin/status").status_code == 200
     assert client.get("/api/v1/audit-logs/verify").status_code == 200
+    assert client.get(f"/api/v1/documents/{doc_id}").status_code == 200
+    assert client.get(f"/api/v1/documents/{doc_id}/view").status_code == 200
+    assert client.get(f"/api/v1/documents/{doc_id}/download").status_code == 200
+    admin_share = client.post(
+        f"/api/v1/documents/{doc_id}/shares",
+        json={"recipient_email": outsider["email"], "permission": "view"},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert admin_share.status_code == 201, admin_share.text
+    admin_share_id = admin_share.json()["id"]
+    assert client.get(f"/api/v1/documents/{doc_id}/shares").status_code == 200
+    assert (
+        client.patch(
+            f"/api/v1/documents/{doc_id}",
+            json={"title": "Admin Updated Title"},
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.delete(
+            f"/api/v1/documents/{doc_id}/shares/{admin_share_id}",
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 204
+    )
 
-    # Owner deletes document -> all shares revoked and document inaccessible
+    assert (
+        client.delete(
+            f"/api/v1/documents/{admin_owned_doc['id']}",
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 204
+    )
+    assert client.get(f"/api/v1/documents/{admin_owned_doc['id']}").status_code == 404
+
+    # Owner can revoke and delete; ordinary users cannot perform any of these operations.
     owner_csrf = _login(client, owner["email"])
+    owner_revoke = client.delete(
+        f"/api/v1/documents/{doc_id}/shares/{share_id}",
+        headers={"X-CSRF-Token": owner_csrf},
+    )
+    assert owner_revoke.status_code == 204
     assert (
         client.delete(
             f"/api/v1/documents/{doc_id}",

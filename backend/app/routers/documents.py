@@ -370,7 +370,7 @@ def revoke_document_share(
     _session: UserSession = Depends(verify_csrf),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Revoke a share immediately while preserving its historical record."""
+    """Revoke a share immediately while preserving its historical record (owner/admin only)."""
     AuthorizationService(db).authorize_document_access(
         user=current_user,
         document_id=document_id,
