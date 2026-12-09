@@ -3,11 +3,12 @@ import { api } from "../api/client";
 import type { User } from "../types/auth";
 
 interface LoginPageProps {
+  notice?: string | null;
   onSuccess: (user: User) => void;
   onSwitchToRegister: () => void;
 }
 
-export function LoginPage({ onSuccess, onSwitchToRegister }: LoginPageProps) {
+export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,10 +29,12 @@ export function LoginPage({ onSuccess, onSwitchToRegister }: LoginPageProps) {
   }
 
   return (
-    <section>
+    <section className="card">
       <h2>Sign In to TrustVault</h2>
+      <p className="muted">Authenticated session cookies and CSRF protection are enforced.</p>
+      {notice && <div className="alert alert-info">{notice}</div>}
       <form onSubmit={handleSubmit}>
-        <div>
+        <div className="field">
           <label htmlFor="login-email">Email</label>
           <input
             id="login-email"
@@ -42,7 +45,7 @@ export function LoginPage({ onSuccess, onSwitchToRegister }: LoginPageProps) {
             autoComplete="email"
           />
         </div>
-        <div>
+        <div className="field">
           <label htmlFor="login-password">Password</label>
           <input
             id="login-password"
@@ -53,14 +56,20 @@ export function LoginPage({ onSuccess, onSwitchToRegister }: LoginPageProps) {
             autoComplete="current-password"
           />
         </div>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={submitting}>
-          {submitting ? "Signing in..." : "Sign In"}
-        </button>
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="between">
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? "Signing in..." : "Sign In"}
+          </button>
+          <button type="button" className="btn" onClick={onSwitchToRegister}>
+            Create Account
+          </button>
+        </div>
       </form>
-      <button type="button" onClick={onSwitchToRegister}>
-        Need an account? Register
-      </button>
     </section>
   );
 }
