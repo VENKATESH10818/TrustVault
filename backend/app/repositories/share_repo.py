@@ -118,6 +118,30 @@ class ShareRepository:
         self._db.add(share)
         self._db.flush()
 
+    def revoke_if_active(
+        self,
+        *,
+        share_id: uuid.UUID,
+        document_id: uuid.UUID,
+        revoked_by_id: uuid.UUID,
+    ) -> bool:
+        """Atomically revoke an active share; returns True only if this call revoked it."""
+        from sqlalchemy import update
+
+        now = datetime.now(timezone.utc)
+        stmt = (
+            update(DocumentShare)
+            .where(
+                DocumentShare.id == share_id,
+                DocumentShare.document_id == document_id,
+                DocumentShare.revoked_at.is_(None),
+            )
+            .values(revoked_at=now, revoked_by_id=revoked_by_id)
+        )
+        result = self._db.execute(stmt)
+        self._db.flush()
+        return (result.rowcount or 0) == 1
+
     def revoke_all_for_document(self, document_id: uuid.UUID, revoked_by_id: uuid.UUID) -> int:
         now = datetime.now(timezone.utc)
         stmt = select(DocumentShare).where(

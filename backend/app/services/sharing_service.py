@@ -122,12 +122,15 @@ class SharingService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> DocumentShare:
-        share = self._shares.get_by_id_for_update(share_id)
+        share = self._shares.get_by_id(share_id)
         if share is None or share.document_id != document_id:
             raise NotFoundError("Share not found.")
 
-        if share.revoked_at is None:
-            self._shares.revoke(share, revoked_by_id)
+        if self._shares.revoke_if_active(
+            share_id=share_id,
+            document_id=document_id,
+            revoked_by_id=revoked_by_id,
+        ):
             self._audit.record(
                 action="REVOKE",
                 resource_type="document",
