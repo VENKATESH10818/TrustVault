@@ -31,7 +31,8 @@ class DocumentService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> Document:
-        assert self._storage is not None
+        if self._storage is None:
+            raise RuntimeError("Storage backend is required for document upload.")
         stored = self._storage.save(
             filename=filename,
             content=content,

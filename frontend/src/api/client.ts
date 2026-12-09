@@ -11,9 +11,10 @@ import type {
   SharePermission,
 } from "../types/models";
 
-const API_BASE = "/api/v1";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "/api/v1";
 
 let onUnauthorized: (() => void) | null = null;
+let memoryCsrfToken: string | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
@@ -34,7 +35,7 @@ async function rawFetch(path: string, options: RequestInit = {}): Promise<Respon
   }
 
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const csrfToken = getCookie("trustvault_csrf");
+    const csrfToken = getCookie("trustvault_csrf") ?? memoryCsrfToken;
     if (csrfToken) {
       headers.set("X-CSRF-Token", csrfToken);
     }
@@ -74,16 +75,22 @@ export const api = {
       body: JSON.stringify({ email, full_name: fullName, password }),
     }),
 
-  login: (email: string, password: string) =>
-    request<AuthSessionResponse>("/auth/login", {
+  login: async (email: string, password: string) => {
+    const session = await request<AuthSessionResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
-    }),
+    });
+    memoryCsrfToken = session.csrf_token;
+    return session;
+  },
 
-  logout: () =>
-    request<{ message: string }>("/auth/logout", {
+  logout: async () => {
+    const res = await request<{ message: string }>("/auth/logout", {
       method: "POST",
-    }),
+    });
+    memoryCsrfToken = null;
+    return res;
+  },
 
   me: () => request<User>("/auth/me"),
 

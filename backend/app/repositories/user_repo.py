@@ -33,11 +33,16 @@ class UserRepository:
         )
         cleaned = query.strip()
         if cleaned:
-            pattern = f"%{cleaned}%"
+            escaped = (
+                cleaned.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
             stmt = stmt.where(
                 or_(
-                    User.email.ilike(pattern),
-                    User.full_name.ilike(pattern),
+                    User.email.ilike(pattern, escape="\\"),
+                    User.full_name.ilike(pattern, escape="\\"),
                 )
             )
         stmt = stmt.order_by(User.full_name.asc(), User.email.asc()).limit(limit)

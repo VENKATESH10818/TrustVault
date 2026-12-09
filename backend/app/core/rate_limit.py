@@ -39,31 +39,47 @@ class DatabaseRateLimiter:
         try:
             dialect_name = db.get_bind().dialect.name
             if dialect_name == "postgresql":
-                insert = postgresql_insert
+                pg_stmt = postgresql_insert(model).values(
+                    key_hash=key_hash,
+                    attempts=1,
+                    window_started_at=now,
+                    expires_at=now + timedelta(seconds=self._window_seconds),
+                )
+                expired = model.expires_at <= now
+                statement = pg_stmt.on_conflict_do_update(
+                    index_elements=[model.key_hash],
+                    set_={
+                        "attempts": case((expired, 1), else_=model.attempts + 1),
+                        "window_started_at": case((expired, now), else_=model.window_started_at),
+                        "expires_at": case(
+                            (expired, now + timedelta(seconds=self._window_seconds)),
+                            else_=model.expires_at,
+                        ),
+                    },
+                ).returning(model.attempts, model.expires_at)
+                result = db.execute(statement).one()
             elif dialect_name == "sqlite":
-                insert = sqlite_insert
+                sq_stmt = sqlite_insert(model).values(
+                    key_hash=key_hash,
+                    attempts=1,
+                    window_started_at=now,
+                    expires_at=now + timedelta(seconds=self._window_seconds),
+                )
+                expired = model.expires_at <= now
+                sq_returning = sq_stmt.on_conflict_do_update(
+                    index_elements=[model.key_hash],
+                    set_={
+                        "attempts": case((expired, 1), else_=model.attempts + 1),
+                        "window_started_at": case((expired, now), else_=model.window_started_at),
+                        "expires_at": case(
+                            (expired, now + timedelta(seconds=self._window_seconds)),
+                            else_=model.expires_at,
+                        ),
+                    },
+                ).returning(model.attempts, model.expires_at)
+                result = db.execute(sq_returning).one()
             else:
                 raise RateLimitBackendUnavailableError()
-
-            statement = insert(model).values(
-                key_hash=key_hash,
-                attempts=1,
-                window_started_at=now,
-                expires_at=now + timedelta(seconds=self._window_seconds),
-            )
-            expired = model.expires_at <= now
-            statement = statement.on_conflict_do_update(
-                index_elements=[model.key_hash],
-                set_={
-                    "attempts": case((expired, 1), else_=model.attempts + 1),
-                    "window_started_at": case((expired, now), else_=model.window_started_at),
-                    "expires_at": case(
-                        (expired, now + timedelta(seconds=self._window_seconds)),
-                        else_=model.expires_at,
-                    ),
-                },
-            ).returning(model.attempts, model.expires_at)
-            result = db.execute(statement).one()
             self._cleanup_expired_counters(db, now)
             db.commit()
         except RateLimitBackendUnavailableError:

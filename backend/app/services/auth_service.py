@@ -20,10 +20,14 @@ from app.services.audit_service import AuditService
 
 settings = get_settings()
 
-# Module-level rate limiter for login attempts
+# Module-level rate limiters for login and registration attempts
 login_rate_limiter = DatabaseRateLimiter(
     max_attempts=settings.LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
     window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+)
+register_rate_limiter = DatabaseRateLimiter(
+    max_attempts=settings.REGISTER_RATE_LIMIT_MAX_ATTEMPTS,
+    window_seconds=settings.REGISTER_RATE_LIMIT_WINDOW_SECONDS,
 )
 
 # Pre-computed dummy Argon2id hash used to equalize timing when email does not exist
@@ -48,6 +52,9 @@ class AuthService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> User:
+        ip_key = ip_address or "unknown"
+        register_rate_limiter.check_and_record(self._db, f"reg:ip:{ip_key}")
+
         normalized_email = email.strip().lower()
         existing = self._users.get_by_email(normalized_email)
         if existing is not None:

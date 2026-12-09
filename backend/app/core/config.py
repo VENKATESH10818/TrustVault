@@ -39,6 +39,9 @@ class Settings(BaseSettings):
 
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    REGISTER_RATE_LIMIT_MAX_ATTEMPTS: int = 10
+    REGISTER_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    TRUST_PROXY_HEADERS: bool = False
 
     DATABASE_URL: str = Field(min_length=1)
     MIGRATION_DATABASE_URL: str | None = None
@@ -103,6 +106,8 @@ class Settings(BaseSettings):
             raise ValueError("SESSION_TTL_MINUTES must be positive.")
         if self.LOGIN_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:
             raise ValueError("Login rate-limit values must be positive.")
+        if self.REGISTER_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.REGISTER_RATE_LIMIT_WINDOW_SECONDS < 1:
+            raise ValueError("Registration rate-limit values must be positive.")
         if self.MAX_UPLOAD_SIZE_BYTES < 1:
             raise ValueError("MAX_UPLOAD_SIZE_BYTES must be positive.")
         if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
@@ -126,4 +131,4 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     """Return cached application settings."""
-    return Settings()
+    return Settings()  # type: ignore[call-arg]

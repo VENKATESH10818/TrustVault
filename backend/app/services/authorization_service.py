@@ -1,4 +1,5 @@
 import enum
+from typing import NoReturn
 import uuid
 
 from sqlalchemy.orm import Session
@@ -117,7 +118,7 @@ class AuthorizationService:
         ip_address: str | None,
         user_agent: str | None,
         conceal_document: bool = False,
-    ) -> None:
+    ) -> NoReturn:
         self._audit.record(
             action=f"document.{operation.value}",
             resource_type="document",
