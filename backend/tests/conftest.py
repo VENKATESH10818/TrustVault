@@ -19,6 +19,9 @@ from app.storage.local import LocalPrivateStorage
 
 settings = get_settings()
 
+if not settings.TEST_DATABASE_URL:
+    raise RuntimeError("TEST_DATABASE_URL must be configured before running tests.")
+
 
 def _assert_isolated_test_db(test_url: str, prod_url: str) -> None:
     if not test_url:
@@ -47,6 +50,10 @@ def _assert_isolated_test_db(test_url: str, prod_url: str) -> None:
 
 
 _assert_isolated_test_db(settings.TEST_DATABASE_URL, settings.DATABASE_URL)
+if not settings.TEST_DATABASE_URL.startswith("sqlite") and not settings.TEST_MIGRATION_DATABASE_URL:
+    raise RuntimeError(
+        "TEST_MIGRATION_DATABASE_URL must be configured for PostgreSQL tests."
+    )
 
 engine_options = {"pool_pre_ping": True, "future": True}
 if settings.TEST_DATABASE_URL.startswith("sqlite"):
@@ -55,6 +62,16 @@ if settings.TEST_DATABASE_URL.startswith("sqlite"):
         engine_options["poolclass"] = StaticPool
 
 test_engine = create_engine(settings.TEST_DATABASE_URL, **engine_options)
+test_migration_engine = (
+    test_engine
+    if settings.TEST_DATABASE_URL.startswith("sqlite")
+    else create_engine(
+        settings.TEST_MIGRATION_DATABASE_URL
+        or settings.TEST_DATABASE_URL,
+        pool_pre_ping=True,
+        future=True,
+    )
+)
 
 if settings.TEST_DATABASE_URL.startswith("sqlite"):
     @event.listens_for(test_engine, "connect")
@@ -93,21 +110,23 @@ def apply_test_migrations() -> Generator[None, None, None]:
         with test_engine.begin() as conn:
             for trigger_sql in _SQLITE_AUDIT_TRIGGERS:
                 conn.execute(text(trigger_sql))
-        yield
-        Base.metadata.drop_all(test_engine)
     else:
         alembic_cfg = Config(str(backend_dir / "alembic.ini"))
         alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
-        alembic_cfg.set_main_option("sqlalchemy.url", settings.TEST_DATABASE_URL.replace("%", "%%"))
+        migration_url = settings.TEST_MIGRATION_DATABASE_URL or settings.TEST_DATABASE_URL
+        alembic_cfg.set_main_option("sqlalchemy.url", migration_url.replace("%", "%%"))
         command.upgrade(alembic_cfg, "head")
+    try:
         yield
-    test_engine.dispose()
+    finally:
+        if settings.TEST_DATABASE_URL.startswith("sqlite"):
+            Base.metadata.drop_all(test_engine)
+        test_migration_engine.dispose()
+        test_engine.dispose()
 
 
-@pytest.fixture()
-def db_session() -> Generator[Session, None, None]:
-    """Provide a clean isolated database session per test."""
-    with test_engine.begin() as conn:
+def _clean_test_data() -> None:
+    with test_migration_engine.begin() as conn:
         if settings.TEST_DATABASE_URL.startswith("sqlite"):
             conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_logs_no_update"))
             conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_logs_no_delete"))
@@ -123,7 +142,30 @@ def db_session() -> Generator[Session, None, None]:
                     "RESTART IDENTITY CASCADE"
                 )
             )
+
+
+@pytest.fixture()
+def db_session() -> Generator[Session, None, None]:
+    """Provide a clean isolated database session per test."""
+    _clean_test_data()
     session = TestingSessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+        _clean_test_data()
+
+
+@pytest.fixture()
+def migration_session() -> Generator[Session, None, None]:
+    """Provide an isolated migration-role connection for privileged migration checks."""
+    factory = sessionmaker(
+        bind=test_migration_engine,
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+    session = factory()
     try:
         yield session
     finally:

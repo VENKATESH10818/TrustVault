@@ -58,20 +58,9 @@ def constant_time_equals(a: str, b: str) -> bool:
 
 
 def get_audit_hmac_key() -> bytes:
-    """
-    Return the key used for tamper-evident audit log HMAC-SHA256 chaining.
-
-    Uses AUDIT_HMAC_SECRET when configured; otherwise derives an isolated subkey
-    from SECRET_KEY with domain separation so audit keys remain outside the database.
-    """
+    """Return the explicitly configured key for the audit HMAC-SHA256 chain."""
     settings = get_settings()
-    if settings.AUDIT_HMAC_SECRET:
-        return settings.AUDIT_HMAC_SECRET.encode("utf-8")
-    return hmac.new(
-        settings.SECRET_KEY.encode("utf-8"),
-        b"trustvault-audit-hmac-v1",
-        hashlib.sha256,
-    ).digest()
+    return settings.AUDIT_HMAC_SECRET.encode("utf-8")
 
 
 def compute_audit_hmac(payload: str) -> str:

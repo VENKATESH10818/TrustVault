@@ -2,6 +2,13 @@
 
 This document records genuine engineering interactions, design decisions, and corrections made during Phase 2 development.
 
+## 5. Closing Phase 2 Security Review Findings
+- **Finding**: Unauthorized existing document IDs returned `403`, while random IDs returned `404`, leaking document existence.
+- **Correction**: Authorization denials for users without an owner/admin/active-share relationship now return the generic `404 Document not found` after internal denial auditing. Regression tests compare private, nonexistent, and revoked-document responses across metadata, view, download, and owner-only operations. A valid recipient whose share grants a lower permission still receives `403` for an operation not covered by that permission.
+- **Finding**: Phase 1 audit records were backfilled by migration 0003 with unlinked plain SHA-256 values, and the same database role was used for migrations and runtime.
+- **Correction**: New migration 0004 reseals historical records deterministically using the runtime canonical HMAC-SHA256 format and a stable required `AUDIT_HMAC_SECRET`; it verifies every sequence, link, and signature before commit. Compose/bootstrap now separate migration and runtime roles, with runtime audit privileges restricted to `SELECT` and `INSERT` and no object ownership.
+- **Compatibility caveat**: Historical rows are sealed at migration time; this cannot establish whether they were tampered with before that moment. Existing databases whose objects are still owned by the former combined role require DBA-led schema/object ownership transfer before applying the new migration.
+
 ## 1. Migrating Phase 1 `READ`/`WRITE` Permissions to `VIEW`/`DOWNLOAD`
 - **Context**: Phase 1 modeled `SharePermission` as `read | write` and exposed a single `/download` endpoint.
 - **Correction**: Phase 2 required strict separation between inline viewing (`VIEW`) and attachment downloading (`DOWNLOAD`) under G3. We updated `SharePermission` (`view`, `download`), added Alembic migration `20261209_0003` to migrate the PostgreSQL `share_permission` enum, split delivery into `/documents/{id}/view` and `/documents/{id}/download`, and updated `AuthorizationService` so `VIEW` shares are denied (`403`) on `/download`.

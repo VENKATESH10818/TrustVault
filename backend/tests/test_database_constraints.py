@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import AuthorizationError
+from app.core.exceptions import AuthorizationError, NotFoundError
 from app.core.security import hash_password
 from app.models.document import Document
 from app.models.document_share import DocumentShare, SharePermission
@@ -126,7 +126,7 @@ def test_partial_unique_share_index_and_live_revocation(db_session: Session) -> 
     db_session.commit()
 
     # Immediate revocation: subsequent VIEW must be denied
-    with pytest.raises(AuthorizationError):
+    with pytest.raises(NotFoundError):
         authz.authorize_document_access(
             user=recipient, document_id=doc.id, operation=DocumentOperation.VIEW
         )

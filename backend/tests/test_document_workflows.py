@@ -97,8 +97,8 @@ def test_upload_share_download_and_immediate_revocation(
     assert historical_share.revoked_at is not None
 
     _login(client, recipient["email"])
-    assert client.get(f"/api/v1/documents/{document['id']}/view").status_code == 403
-    assert client.get(f"/api/v1/documents/{document['id']}/download").status_code == 403
+    assert client.get(f"/api/v1/documents/{document['id']}/view").status_code == 404
+    assert client.get(f"/api/v1/documents/{document['id']}/download").status_code == 404
 
 
 def test_upload_requires_authentication_and_rejects_malicious_filename(client: TestClient) -> None:

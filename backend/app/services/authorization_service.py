@@ -80,14 +80,22 @@ class AuthorizationService:
         if user.role == UserRole.ADMIN:
             return document, "admin"
 
-        # Non-owner ordinary users cannot update, delete, or share documents
-        if operation in (DocumentOperation.UPDATE, DocumentOperation.DELETE, DocumentOperation.SHARE):
-            self._deny(user, document, operation, "owner_only_operation", ip_address, user_agent)
-
         # Live DB check for active, non-revoked, non-expired share
         share = self._shares.get_active_share(document_id=document.id, recipient_id=user.id)
         if share is None:
-            self._deny(user, document, operation, "no_active_share", ip_address, user_agent)
+            self._deny(
+                user,
+                document,
+                operation,
+                "no_active_share",
+                ip_address,
+                user_agent,
+                conceal_document=True,
+            )
+
+        # A current recipient knows the resource exists, but shares never grant owner controls.
+        if operation in (DocumentOperation.UPDATE, DocumentOperation.DELETE, DocumentOperation.SHARE):
+            self._deny(user, document, operation, "owner_only_operation", ip_address, user_agent)
 
         if operation == DocumentOperation.DOWNLOAD and share.permission != SharePermission.DOWNLOAD:
             self._deny(user, document, operation, "view_only_share", ip_address, user_agent)
@@ -108,6 +116,7 @@ class AuthorizationService:
         reason: str,
         ip_address: str | None,
         user_agent: str | None,
+        conceal_document: bool = False,
     ) -> None:
         self._audit.record(
             action=f"document.{operation.value}",
@@ -121,4 +130,6 @@ class AuthorizationService:
             metadata={"reason": reason},
         )
         self._db.commit()
+        if conceal_document:
+            raise NotFoundError("Document not found.")
         raise AuthorizationError("You do not have permission to access this document.")

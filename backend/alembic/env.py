@@ -19,7 +19,20 @@ def get_url() -> str:
     override_url = config.get_main_option("sqlalchemy.url")
     if override_url:
         return override_url
-    return get_settings().DATABASE_URL
+    settings = get_settings()
+    migration_url = (
+        settings.TEST_MIGRATION_DATABASE_URL
+        if settings.ENVIRONMENT == "test"
+        else settings.MIGRATION_DATABASE_URL
+    )
+    if not migration_url:
+        expected = (
+            "TEST_MIGRATION_DATABASE_URL"
+            if settings.ENVIRONMENT == "test"
+            else "MIGRATION_DATABASE_URL"
+        )
+        raise RuntimeError(f"{expected} must be configured for Alembic.")
+    return migration_url
 
 
 def run_migrations_offline() -> None:

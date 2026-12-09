@@ -85,7 +85,7 @@ erDiagram
         varchar ip_address
         varchar user_agent
         jsonb metadata_json "NOT NULL"
-        varchar previous_hash "SHA256 hex, NOT NULL"
+        varchar previous_hash "HMAC chain link, NOT NULL"
         varchar current_hash UK "HMAC-SHA256 hex, NOT NULL"
         timestamptz created_at
     }
@@ -121,14 +121,16 @@ flowchart TD
     D -- Yes --> ALLOW["Allow Access (owner)"]
     D -- No --> E{"user.role == ADMIN?"}
     E -- Yes --> ALLOW_ADMIN["Allow Access (admin)"]
-    E -- No --> F{"Operation is UPDATE, DELETE, or SHARE?"}
-    F -- Yes --> DENY["Audit Denied & 403 Forbidden"]
-    F -- No --> G{"Live DB: active share (revoked_at IS NULL, not expired)?"}
-    G -- No --> DENY
-    G -- Yes --> H{"DOWNLOAD requested & permission == VIEW?"}
-    H -- Yes --> DENY
+    E -- No --> G{"Live DB: active share (revoked_at IS NULL, not expired)?"}
+    G -- No --> DENY404
+    G -- Yes --> F{"Operation is UPDATE, DELETE, or SHARE?"}
+    F -- Yes --> DENY403["Audit Denied & 403 Forbidden"]
+    F -- No --> H{"DOWNLOAD requested & permission == VIEW?"}
+    H -- Yes --> DENY403["Audit Denied & 403 Forbidden"]
     H -- No --> ALLOW_SHARE["Allow Access (view/download)"]
 ```
+
+Missing documents and existing documents without an owner/admin/active-share relationship use the same generic 404 response on metadata, view, download, and owner-only document operations. A valid recipient who requests an operation not covered by their active share (for example, downloading a VIEW-only share) receives 403 because they already have a document relationship.
 
 ---
 
@@ -159,11 +161,13 @@ flowchart TD
 ## 6. Tamper-Evident Audit Trail (G5) & Known Limitations
 
 - **Canonical Hash Chain**: Each record computes `current_hash = HMAC-SHA256(audit_hmac_key, canonical_json)` over `(sequence_number, id, actor_id, action, resource_type, resource_id, document_id, outcome, ip_address, user_agent, metadata_json, created_at_utc, previous_hash)`.
-- **Key Separation**: `AUDIT_HMAC_SECRET` (or a domain-separated subkey derived from `SECRET_KEY`) is stored in environment configuration outside the database.
+- **Key Management**: A stable `AUDIT_HMAC_SECRET` of at least 32 bytes is mandatory for migrations and runtime. It is supplied from environment/secret management, is never stored in the database, and has no fallback to `SECRET_KEY`. Missing or placeholder values fail startup/migration. Back up and rotate the key only through a separately designed chain-key rotation procedure; changing it in place invalidates existing records.
+- **Historical Sealing**: Migration `20261210_0004` deterministically orders pre-existing audit rows by `(created_at, id)`, sets sequence numbers and links, uses the 64-zero genesis hash, and HMACs the shared canonical JSON format. It preserves event fields and verifies every new link and HMAC before commit. This seals old records at migration time; it cannot establish that they were untampered before that point.
+- **Database Roles**: The schema-migration role owns `public` and application objects and is used only by the one-shot migration service. The runtime role is a separate non-superuser without migration-role membership or schema `CREATE`; it receives application CRUD, but only `SELECT` and `INSERT` on `audit_logs`. The runtime role does not own the audit table, cannot update/delete it, alter ownership, alter schema permissions, or disable its trigger. The Alembic version table is not granted to runtime.
 - **Concurrency Serialization**: PostgreSQL transactions acquire `pg_advisory_xact_lock(74829104)` before reading the chain head and inserting the next record, guaranteeing strictly contiguous `sequence_number` values and unbroken `previous_hash` linkage.
 - **Transactional Consistency**: Audit insertion executes in the same database transaction as the business action (`UPLOAD`, `SHARE`, `SHARE_UPDATE`, `REVOKE`, `VIEW`, `DOWNLOAD`, `UPDATE`, `DELETE`, `LOGIN`, `LOGOUT`, `REGISTER`). Failed or rolled-back transactions leave no misleading success records.
 - **Verification**: `AuditService.verify_chain()` (exposed to admins at `GET /api/v1/audit-logs/verify`) validates sequence continuity, `previous_hash` linkage, and HMAC-SHA256 signatures across all rows.
-- **Limitations of a Database-Only Hash Chain**: A privileged database administrator (e.g., PostgreSQL superuser) who **also** obtains the `AUDIT_HMAC_SECRET` / `SECRET_KEY` could disable triggers and rewrite the entire chain from a chosen point. Production deployments can mitigate this by periodically anchoring chain head hashes to an external append-only checkpoint (e.g., WORM object storage, external log sink, or transparency log) and managing signing keys in a hardware-backed KMS/HSM where the database host never holds raw key material.
+- **Privileged-Administrator Limitations**: A PostgreSQL superuser can bypass role grants and triggers; with `AUDIT_HMAC_SECRET`, they can rewrite the chain. Even without the key, a privileged administrator may truncate a suffix, so a database-only chain cannot prove completeness. The key is available to the application process, so compromise of that process can also forge entries. Production deployments should externally anchor chain heads and manage keys with a KMS/HSM. Migration 0004 requires the migration role to own `public` and `audit_logs`; existing installations may need a DBA-led ownership transfer before the upgrade.
 
 ---
 

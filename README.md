@@ -23,12 +23,16 @@ A security-first, production-oriented document-sharing platform built with **Fas
    ```powershell
    Copy-Item .env.example .env
    ```
-   Set `SECRET_KEY`, `AUDIT_HMAC_SECRET`, `POSTGRES_ADMIN_PASSWORD`, and `APP_DB_PASSWORD` to unique random values.
+   Set every `*_PASSWORD`, `SECRET_KEY`, and `AUDIT_HMAC_SECRET` to unique cryptographically random values. Use URL-safe password values because the credentials are included in PostgreSQL URLs.
 
-2. Start services (PostgreSQL + Backend + Frontend):
+2. Start services (PostgreSQL + a one-shot migration service + runtime backend + Frontend):
    ```bash
    docker compose up --build
    ```
+
+The migration container uses `MIGRATION_DATABASE_URL`; the long-running API receives only `DATABASE_URL`. PostgreSQL bootstrap creates separate migration/runtime roles for development and tests. The runtime role is not the owner of the schema or audit table.
+
+For an existing Phase 2 database created before this role split, use a DBA account to run `postgres/transfer-legacy-ownership.sql` once per database before upgrading. Set `EXPECTED_DATABASE_NAME` to the exact database selected by `psql`; the script stops on a mismatch. Set `LEGACY_APP_DB_USER` to the old combined application/migration role. It reassigns that database's objects to `MIGRATION_DB_USER`; then run Alembic with the migration URL. Do not run this bootstrap transfer against a production database without a reviewed backup and change window.
 
 ## Local Development Setup
 
@@ -38,7 +42,7 @@ A security-first, production-oriented document-sharing platform built with **Fas
 cd backend
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-alembic upgrade head
+alembic upgrade head  # requires MIGRATION_DATABASE_URL and AUDIT_HMAC_SECRET
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -53,17 +57,20 @@ The Vite dev server proxies `/api` to `http://localhost:8000`.
 
 ### Running the Security Test Suite
 
-With PostgreSQL configured in `.env` (`TEST_DATABASE_URL`):
+With PostgreSQL configured in `.env` (`TEST_DATABASE_URL` and a distinct `TEST_MIGRATION_DATABASE_URL`):
 ```powershell
 cd backend
 .\.venv\Scripts\pytest.exe -v
 ```
+
+PostgreSQL tests use `TEST_DATABASE_URL` (runtime identity) for application sessions and `TEST_MIGRATION_DATABASE_URL` only for migrations and fixture cleanup. Both must point to a dedicated database whose name contains `test`; production/development targets are rejected by safety guards.
 
 With isolated in-memory SQLite (when PostgreSQL is unavailable):
 ```powershell
 cd backend
 $env:DATABASE_URL="sqlite+pysqlite:///./dev_unused.db"
 $env:TEST_DATABASE_URL="sqlite+pysqlite:///:memory:"
+$env:AUDIT_HMAC_SECRET="local-test-audit-key-with-at-least-32-bytes"
 .\.venv\Scripts\pytest.exe -v
 ```
 
@@ -72,11 +79,11 @@ $env:TEST_DATABASE_URL="sqlite+pysqlite:///:memory:"
 1. Start backend (`uvicorn app.main:app --port 8000`) and frontend (`npm run dev` on `http://localhost:5173`).
 2. Register **User A** (`alice@example.com`) and **User B** (`bob@example.com`).
 3. Sign in as **User A**, go to **Upload**, and upload a `.txt`, `.png`, or `.pdf` file. Verify it appears in **My Documents** as `Private`.
-4. Attempt to access User A's document URL directly while signed in as **User B** (`GET /api/v1/documents/{id}/view`) — verify `403 Forbidden`.
+4. Attempt to access User A's document URL directly while signed in as **User B** (`GET /api/v1/documents/{id}/view`) — verify the same generic `404 Document not found` response as a nonexistent document ID.
 5. As **User A**, open **Share** on the document, search for **User B**, and grant **VIEW** permission.
 6. Sign in as **User B**, open **Shared With Me**: verify `VIEW` badge, open **Document Viewer** (succeeds), and verify Download is restricted (`403` if `/download` is called directly).
 7. As **User A**, switch **User B**'s share to **DOWNLOAD**, then verify **User B** can both view and download.
-8. As **User A**, click **Revoke** and confirm. Immediately refresh **User B**'s **Shared With Me** and retry `/view` and `/download` — both return `403`.
+8. As **User A**, click **Revoke** and confirm. Immediately refresh **User B**'s **Shared With Me** and retry metadata, `/view`, and `/download` — each returns the same generic `404` as a nonexistent document.
 9. Open **Audit Logs** to inspect hash-chained `UPLOAD`, `SHARE`, `SHARE_UPDATE`, `VIEW`, `DOWNLOAD`, `REVOKE`, and `LOGIN` entries.
 
 ## Documentation

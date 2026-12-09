@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,10 +30,7 @@ class Settings(BaseSettings):
         default="dev-only-insecure-change-me-in-production-min-32-chars",
         min_length=32,
     )
-    AUDIT_HMAC_SECRET: str | None = Field(
-        default=None,
-        min_length=32,
-    )
+    AUDIT_HMAC_SECRET: str = Field(min_length=32)
     SESSION_COOKIE_NAME: str = "trustvault_session"
     CSRF_COOKIE_NAME: str = "trustvault_csrf"
     SESSION_TTL_MINUTES: int = 480
@@ -44,7 +41,9 @@ class Settings(BaseSettings):
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
     DATABASE_URL: str = Field(min_length=1)
-    TEST_DATABASE_URL: str = Field(min_length=1)
+    MIGRATION_DATABASE_URL: str | None = None
+    TEST_DATABASE_URL: str | None = None
+    TEST_MIGRATION_DATABASE_URL: str | None = None
 
     STORAGE_BACKEND: Literal["local"] = "local"
     LOCAL_STORAGE_ROOT: Path = Path("./private_storage")
@@ -55,21 +54,51 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
         development_target = urlparse(self.DATABASE_URL)
-        test_target = urlparse(self.TEST_DATABASE_URL)
         development_identity = (
             development_target.scheme.split("+", 1)[0],
             (development_target.hostname or "").lower(),
             development_target.port or 5432,
             development_target.path,
         )
-        test_identity = (
-            test_target.scheme.split("+", 1)[0],
-            (test_target.hostname or "").lower(),
-            test_target.port or 5432,
-            test_target.path,
-        )
-        if development_identity == test_identity:
-            raise ValueError("TEST_DATABASE_URL must target a database separate from DATABASE_URL.")
+        if self.TEST_DATABASE_URL:
+            test_target = urlparse(self.TEST_DATABASE_URL)
+            test_identity = (
+                test_target.scheme.split("+", 1)[0],
+                (test_target.hostname or "").lower(),
+                test_target.port or 5432,
+                test_target.path,
+            )
+            if development_identity == test_identity:
+                raise ValueError("TEST_DATABASE_URL must target a database separate from DATABASE_URL.")
+        if self.MIGRATION_DATABASE_URL:
+            runtime = urlparse(self.DATABASE_URL)
+            migration = urlparse(self.MIGRATION_DATABASE_URL)
+            if (
+                runtime.scheme != migration.scheme
+                or (runtime.hostname or "").lower() != (migration.hostname or "").lower()
+                or (runtime.port or 5432) != (migration.port or 5432)
+                or runtime.path != migration.path
+                or unquote(runtime.username or "") == unquote(migration.username or "")
+            ):
+                raise ValueError(
+                    "MIGRATION_DATABASE_URL must target DATABASE_URL's database using a different role."
+                )
+        if self.TEST_MIGRATION_DATABASE_URL and self.TEST_DATABASE_URL:
+            test_runtime = urlparse(self.TEST_DATABASE_URL)
+            test_migration = urlparse(self.TEST_MIGRATION_DATABASE_URL)
+            if (
+                test_runtime.scheme != test_migration.scheme
+                or (test_runtime.hostname or "").lower()
+                != (test_migration.hostname or "").lower()
+                or (test_runtime.port or 5432) != (test_migration.port or 5432)
+                or test_runtime.path != test_migration.path
+                or unquote(test_runtime.username or "") == unquote(test_migration.username or "")
+            ):
+                raise ValueError(
+                    "TEST_MIGRATION_DATABASE_URL must target TEST_DATABASE_URL's database using a different role."
+                )
+        elif self.TEST_MIGRATION_DATABASE_URL:
+            raise ValueError("TEST_DATABASE_URL is required with TEST_MIGRATION_DATABASE_URL.")
         if self.SESSION_TTL_MINUTES < 1:
             raise ValueError("SESSION_TTL_MINUTES must be positive.")
         if self.LOGIN_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:
@@ -88,10 +117,9 @@ class Settings(BaseSettings):
             normalized_secret = self.SECRET_KEY.lower().replace("_", "-")
             if "change-me" in normalized_secret or normalized_secret.startswith("dev-only-"):
                 raise ValueError("SECRET_KEY must be replaced with a unique secret in production.")
-            if self.AUDIT_HMAC_SECRET is not None:
-                normalized_audit = self.AUDIT_HMAC_SECRET.lower().replace("_", "-")
-                if "change-me" in normalized_audit or normalized_audit.startswith("dev-only-"):
-                    raise ValueError("AUDIT_HMAC_SECRET must be replaced with a unique secret in production.")
+            normalized_audit = self.AUDIT_HMAC_SECRET.lower().replace("_", "-")
+            if "change-me" in normalized_audit or normalized_audit.startswith("dev-only-"):
+                raise ValueError("AUDIT_HMAC_SECRET must be replaced with a unique secret in production.")
         return self
 
 

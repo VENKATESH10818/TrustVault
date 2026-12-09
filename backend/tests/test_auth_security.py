@@ -133,8 +133,8 @@ def test_users_cannot_impersonate_another_user_or_escalate_role(
     assert client.get("/api/v1/admin/status").status_code == 403
 
     # Attacker cannot access victim's document
-    assert client.get(f"/api/v1/documents/{doc.id}").status_code == 403
-    assert client.get(f"/api/v1/documents/{doc.id}/download").status_code == 403
+    assert client.get(f"/api/v1/documents/{doc.id}").status_code == 404
+    assert client.get(f"/api/v1/documents/{doc.id}/download").status_code == 404
 
 
 def test_session_invalidation_works_after_logout(client: TestClient) -> None:

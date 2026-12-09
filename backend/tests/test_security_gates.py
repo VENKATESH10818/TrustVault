@@ -63,6 +63,14 @@ def test_g1_private_document_isolation_and_unauthenticated_rejection(client: Tes
 
     # Bob logs in and attempts direct API access to Alice's document
     bob_csrf = _login(client, bob["email"])
+    nonexistent_id = str(uuid.uuid4())
+    nonexistent_responses = [
+        client.get(f"/api/v1/documents/{nonexistent_id}"),
+        client.get(f"/api/v1/documents/{nonexistent_id}/view"),
+        client.get(f"/api/v1/documents/{nonexistent_id}/download"),
+    ]
+    assert all(response.status_code == 404 for response in nonexistent_responses)
+
     for path in [
         f"/api/v1/documents/{doc_id}",
         f"/api/v1/documents/{doc_id}/view",
@@ -70,14 +78,46 @@ def test_g1_private_document_isolation_and_unauthenticated_rejection(client: Tes
         f"/api/v1/documents/{doc_id}/shares",
     ]:
         res = client.get(path)
-        assert res.status_code == 403, f"GET {path} returned {res.status_code}"
+        assert res.status_code == 404, f"GET {path} returned {res.status_code}"
+        assert res.json() == {"detail": "Document not found."}
         assert b"alice-only-payload" not in res.content
         assert b"Alice Private" not in res.content
 
+    denied_mutations = [
+        client.post(
+            f"/api/v1/documents/{doc_id}/shares",
+            json={"recipient_email": alice["email"], "permission": "view"},
+            headers={"X-CSRF-Token": bob_csrf},
+        ),
+        client.patch(
+            f"/api/v1/documents/{doc_id}",
+            json={"title": "Disclosed?"},
+            headers={"X-CSRF-Token": bob_csrf},
+        ),
+        client.delete(
+            f"/api/v1/documents/{doc_id}",
+            headers={"X-CSRF-Token": bob_csrf},
+        ),
+    ]
+    assert all(
+        (response.status_code, response.json())
+        == (404, {"detail": "Document not found."})
+        for response in denied_mutations
+    )
+
     # Random/guessed document IDs never leak content or succeed
     random_id = uuid.uuid4()
-    assert client.get(f"/api/v1/documents/{random_id}/view").status_code == 404
-    assert client.get(f"/api/v1/documents/{random_id}/download").status_code == 404
+    random_responses = [
+        client.get(f"/api/v1/documents/{random_id}"),
+        client.get(f"/api/v1/documents/{random_id}/view"),
+        client.get(f"/api/v1/documents/{random_id}/download"),
+    ]
+    assert all(response.status_code == 404 for response in random_responses)
+    assert all(response.json() == {"detail": "Document not found."} for response in random_responses)
+    assert all(
+        response.json() == nonexistent_responses[0].json()
+        for response in random_responses
+    )
 
     # Bob's owned & shared listings do not include Alice's document
     assert client.get("/api/v1/documents/owned").json() == []
@@ -119,9 +159,21 @@ def test_g2_immediate_revocation_across_view_download_and_listings(client: TestC
 
     # Recipient immediately loses access on all endpoints and listings
     _login(client, recipient["email"])
-    assert client.get(view_url).status_code == 403
-    assert client.get(download_url).status_code == 403
-    assert client.get(f"/api/v1/documents/{doc_id}").status_code == 403
+    revoked_responses = [
+        client.get(f"/api/v1/documents/{doc_id}"),
+        client.get(view_url),
+        client.get(download_url),
+    ]
+    assert all(response.status_code == 404 for response in revoked_responses)
+    assert all(response.json() == {"detail": "Document not found."} for response in revoked_responses)
+    nonexistent_responses = [
+        client.get(f"/api/v1/documents/{uuid.uuid4()}"),
+        client.get(f"/api/v1/documents/{uuid.uuid4()}/view"),
+        client.get(f"/api/v1/documents/{uuid.uuid4()}/download"),
+    ]
+    for response in nonexistent_responses:
+        assert response.status_code == 404
+        assert response.json() == revoked_responses[0].json()
     assert client.get("/api/v1/documents/shared-with-me").json() == []
 
 
