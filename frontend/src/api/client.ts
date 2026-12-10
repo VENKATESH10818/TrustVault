@@ -12,6 +12,7 @@ import type {
 } from "../types/models";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "/api/v1";
+const CSRF_TOKEN_STORAGE_KEY = "trustvault_csrf_token";
 
 let onUnauthorized: (() => void) | null = null;
 let memoryCsrfToken: string | null = null;
@@ -25,6 +26,15 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[2]) : null;
 }
 
+function setCsrfToken(token: string | null): void {
+  memoryCsrfToken = token;
+  if (token) {
+    window.localStorage.setItem(CSRF_TOKEN_STORAGE_KEY, token);
+  } else {
+    window.localStorage.removeItem(CSRF_TOKEN_STORAGE_KEY);
+  }
+}
+
 async function rawFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers);
@@ -35,7 +45,10 @@ async function rawFetch(path: string, options: RequestInit = {}): Promise<Respon
   }
 
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const csrfToken = getCookie("trustvault_csrf") ?? memoryCsrfToken;
+    const csrfToken =
+      getCookie("trustvault_csrf") ??
+      memoryCsrfToken ??
+      window.localStorage.getItem(CSRF_TOKEN_STORAGE_KEY);
     if (csrfToken) {
       headers.set("X-CSRF-Token", csrfToken);
     }
@@ -47,8 +60,11 @@ async function rawFetch(path: string, options: RequestInit = {}): Promise<Respon
     credentials: "include",
   });
 
-  if (response.status === 401 && path !== "/auth/login" && path !== "/auth/register" && path !== "/auth/me") {
-    onUnauthorized?.();
+  if (response.status === 401) {
+    setCsrfToken(null);
+    if (path !== "/auth/login" && path !== "/auth/register" && path !== "/auth/me") {
+      onUnauthorized?.();
+    }
   }
 
   if (!response.ok) {
@@ -80,7 +96,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
-    memoryCsrfToken = session.csrf_token;
+    setCsrfToken(session.csrf_token);
     return session;
   },
 
@@ -88,7 +104,7 @@ export const api = {
     const res = await request<{ message: string }>("/auth/logout", {
       method: "POST",
     });
-    memoryCsrfToken = null;
+    setCsrfToken(null);
     return res;
   },
 
