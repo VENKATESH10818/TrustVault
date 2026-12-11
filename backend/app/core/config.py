@@ -82,9 +82,14 @@ class Settings(BaseSettings):
         if self.MIGRATION_DATABASE_URL:
             runtime = urlparse(self.DATABASE_URL)
             migration = urlparse(self.MIGRATION_DATABASE_URL)
+            runtime_hostname = (runtime.hostname or "").lower()
+            migration_hostname = (migration.hostname or "").lower()
+            if runtime_hostname.endswith(".neon.tech") and migration_hostname.endswith(".neon.tech"):
+                runtime_hostname = runtime_hostname.replace("-pooler.", ".", 1)
+                migration_hostname = migration_hostname.replace("-pooler.", ".", 1)
             if (
                 runtime.scheme != migration.scheme
-                or (runtime.hostname or "").lower() != (migration.hostname or "").lower()
+                or runtime_hostname != migration_hostname
                 or (runtime.port or 5432) != (migration.port or 5432)
                 or runtime.path != migration.path
                 or unquote(runtime.username or "") == unquote(migration.username or "")

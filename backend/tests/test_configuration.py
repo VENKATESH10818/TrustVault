@@ -70,6 +70,42 @@ def test_audit_hmac_secret_is_required_and_migration_role_is_separate() -> None:
         )
 
 
+def test_neon_pooled_runtime_and_direct_migration_urls_are_compatible() -> None:
+    settings = Settings(
+        DATABASE_URL=(
+            "postgresql+psycopg://app:password@"
+            "ep-example-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb"
+        ),
+        MIGRATION_DATABASE_URL=(
+            "postgresql+psycopg://migrator:password@"
+            "ep-example.c-5.ap-southeast-1.aws.neon.tech/neondb"
+        ),
+        TEST_DATABASE_URL="postgresql+psycopg://test:password@localhost:5432/trustvault_test",
+        TEST_MIGRATION_DATABASE_URL=(
+            "postgresql+psycopg://migrator:password@localhost:5432/trustvault_test"
+        ),
+        AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
+    )
+    assert settings.MIGRATION_DATABASE_URL is not None
+
+    with pytest.raises(ValidationError):
+        Settings(
+            DATABASE_URL=(
+                "postgresql+psycopg://app:password@"
+                "ep-example-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb"
+            ),
+            MIGRATION_DATABASE_URL=(
+                "postgresql+psycopg://migrator:password@"
+                "ep-different.c-5.ap-southeast-1.aws.neon.tech/neondb"
+            ),
+            TEST_DATABASE_URL="postgresql+psycopg://test:password@localhost:5432/trustvault_test",
+            TEST_MIGRATION_DATABASE_URL=(
+                "postgresql+psycopg://migrator:password@localhost:5432/trustvault_test"
+            ),
+            AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
+        )
+
+
 def test_production_settings_reject_wildcard_trusted_hosts() -> None:
     with pytest.raises(ValidationError):
         Settings(
