@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
@@ -9,9 +10,22 @@ from app.core.config import Settings
 from app.core.exceptions import EmailDeliveryError
 from app.core.security import hash_session_token
 from app.models.user import User
-from app.services.email_service import SMTPEmailSender
+from app.services.email_service import RESEND_EMAILS_URL, ResendEmailSender
 
 PASSWORD = "StrongPassword123!"
+
+
+def _resend_settings() -> Settings:
+    return Settings(
+        DATABASE_URL="sqlite:///trustvault_test.db",
+        MIGRATION_DATABASE_URL=None,
+        TEST_DATABASE_URL=None,
+        TEST_MIGRATION_DATABASE_URL=None,
+        AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
+        RESEND_API_KEY="re_test_secret",
+        EMAIL_FROM_ADDRESS="verify@example.com",
+        PUBLIC_APP_URL="https://trustvault.example",
+    )
 
 
 def test_email_configuration_error_lists_missing_setting_names_only() -> None:
@@ -21,21 +35,75 @@ def test_email_configuration_error_lists_missing_setting_names_only() -> None:
         TEST_DATABASE_URL=None,
         TEST_MIGRATION_DATABASE_URL=None,
         AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
-        SMTP_HOST="smtp.gmail.com",
-        SMTP_USERNAME=None,
-        SMTP_PASSWORD=None,
-        SMTP_FROM_ADDRESS=None,
+        RESEND_API_KEY=None,
+        EMAIL_FROM_ADDRESS=None,
         PUBLIC_APP_URL="https://trustvault.example",
     )
 
     with pytest.raises(EmailDeliveryError) as error:
-        SMTPEmailSender(config).ensure_configured()
+        ResendEmailSender(config).ensure_configured()
 
-    assert "SMTP_USERNAME" in error.value.message
-    assert "SMTP_PASSWORD" in error.value.message
-    assert "SMTP_FROM_ADDRESS" in error.value.message
-    assert "smtp.gmail.com" not in error.value.message
+    assert "RESEND_API_KEY" in error.value.message
+    assert "EMAIL_FROM_ADDRESS" in error.value.message
     assert "test-audit-secret" not in error.value.message
+
+
+def test_resend_sender_posts_verification_email_over_https(monkeypatch) -> None:
+    config = _resend_settings()
+    request_data = {}
+
+    def fake_post(url, *, headers, json, timeout):
+        request_data.update(
+            url=url,
+            headers=headers,
+            json=json,
+            timeout=timeout,
+        )
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"id": "email-id"},
+        )
+
+    monkeypatch.setattr("app.services.email_service.httpx.post", fake_post)
+    ResendEmailSender(config).send_verification_email(
+        "recipient@example.com",
+        "single-use-token",
+    )
+
+    assert request_data["url"] == RESEND_EMAILS_URL
+    assert request_data["headers"] == {"Authorization": "Bearer re_test_secret"}
+    assert request_data["json"]["from"] == "verify@example.com"
+    assert request_data["json"]["to"] == ["recipient@example.com"]
+    assert "https://trustvault.example/#verify_email=single-use-token" in request_data["json"]["text"]
+    assert request_data["timeout"] == 10.0
+    assert "re_test_secret" not in str(config.RESEND_API_KEY)
+
+
+def test_resend_failure_logs_status_without_response_body_or_credentials(
+    monkeypatch,
+    caplog,
+) -> None:
+    config = _resend_settings()
+
+    def fake_post(url, **kwargs):
+        return httpx.Response(
+            403,
+            request=httpx.Request("POST", url),
+            json={"message": "re_test_secret recipient@example.com"},
+        )
+
+    monkeypatch.setattr("app.services.email_service.httpx.post", fake_post)
+    with pytest.raises(EmailDeliveryError) as error:
+        ResendEmailSender(config).send_verification_email(
+            "recipient@example.com",
+            "single-use-token",
+        )
+
+    assert "could not send" in error.value.message.lower()
+    assert "403" in caplog.text
+    assert "re_test_secret" not in caplog.text
+    assert "recipient@example.com" not in caplog.text
 
 
 def _register_pending(client: TestClient, email: str) -> tuple[dict, str]:

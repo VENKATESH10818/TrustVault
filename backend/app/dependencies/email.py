@@ -1,6 +1,6 @@
-from app.services.email_service import SMTPEmailSender
+from app.services.email_service import ResendEmailSender
 
 
-def get_email_sender() -> SMTPEmailSender:
-    """Provide the configured SMTP email sender."""
-    return SMTPEmailSender()
+def get_email_sender() -> ResendEmailSender:
+    """Provide the configured Resend email sender."""
+    return ResendEmailSender()

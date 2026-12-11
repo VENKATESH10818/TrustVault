@@ -118,15 +118,6 @@ def test_production_settings_reject_wildcard_trusted_hosts() -> None:
         )
 
 
-def test_smtp_credentials_must_be_configured_together() -> None:
-    with pytest.raises(ValidationError):
-        Settings(
-            SMTP_USERNAME="mailer@example.com",
-            SMTP_PASSWORD=None,
-            AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
-        )
-
-
 def test_production_email_verification_url_requires_https() -> None:
     with pytest.raises(ValidationError):
         Settings(

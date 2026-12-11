@@ -42,12 +42,8 @@ class Settings(BaseSettings):
     REGISTER_RATE_LIMIT_MAX_ATTEMPTS: int = 10
     REGISTER_RATE_LIMIT_WINDOW_SECONDS: int = 60
     TRUST_PROXY_HEADERS: bool = False
-    SMTP_HOST: str | None = None
-    SMTP_PORT: int = 587
-    SMTP_USERNAME: str | None = None
-    SMTP_PASSWORD: SecretStr | None = None
-    SMTP_FROM_ADDRESS: EmailStr | None = None
-    SMTP_USE_SSL: bool = False
+    RESEND_API_KEY: SecretStr | None = None
+    EMAIL_FROM_ADDRESS: EmailStr | None = None
     PUBLIC_APP_URL: str | None = None
 
     DATABASE_URL: str = Field(min_length=1)
@@ -68,10 +64,8 @@ class Settings(BaseSettings):
     ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1", "testserver"]
 
     @field_validator(
-        "SMTP_HOST",
-        "SMTP_USERNAME",
-        "SMTP_PASSWORD",
-        "SMTP_FROM_ADDRESS",
+        "RESEND_API_KEY",
+        "EMAIL_FROM_ADDRESS",
         "PUBLIC_APP_URL",
         mode="before",
     )
@@ -140,10 +134,6 @@ class Settings(BaseSettings):
             raise ValueError("Login rate-limit values must be positive.")
         if self.REGISTER_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.REGISTER_RATE_LIMIT_WINDOW_SECONDS < 1:
             raise ValueError("Registration rate-limit values must be positive.")
-        if not 1 <= self.SMTP_PORT <= 65535:
-            raise ValueError("SMTP_PORT must be between 1 and 65535.")
-        if bool(self.SMTP_USERNAME) != bool(self.SMTP_PASSWORD):
-            raise ValueError("SMTP_USERNAME and SMTP_PASSWORD must be configured together.")
         if self.PUBLIC_APP_URL:
             frontend_url = urlparse(self.PUBLIC_APP_URL)
             if (

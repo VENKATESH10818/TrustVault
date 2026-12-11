@@ -16,7 +16,7 @@ from app.schemas.auth import (
 )
 from app.schemas.user import AuthSessionResponse, UserResponse
 from app.services.auth_service import AuthService
-from app.services.email_service import SMTPEmailSender
+from app.services.email_service import ResendEmailSender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -27,7 +27,7 @@ def register(
     payload: RegisterRequest,
     request: Request,
     db: Session = Depends(get_db),
-    email_sender: SMTPEmailSender = Depends(get_email_sender),
+    email_sender: ResendEmailSender = Depends(get_email_sender),
 ) -> UserResponse:
     """Register a pending account and email a one-time verification link."""
     email_sender.ensure_configured()
@@ -62,7 +62,7 @@ def resend_verification(
     payload: ResendVerificationRequest,
     request: Request,
     db: Session = Depends(get_db),
-    email_sender: SMTPEmailSender = Depends(get_email_sender),
+    email_sender: ResendEmailSender = Depends(get_email_sender),
 ) -> MessageResponse:
     """Send a fresh verification link without disclosing whether an account exists."""
     email_sender.ensure_configured()
