@@ -1,13 +1,41 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
+from app.core.exceptions import EmailDeliveryError
 from app.core.security import hash_session_token
 from app.models.user import User
+from app.services.email_service import SMTPEmailSender
 
 PASSWORD = "StrongPassword123!"
+
+
+def test_email_configuration_error_lists_missing_setting_names_only() -> None:
+    config = Settings(
+        DATABASE_URL="sqlite:///trustvault_test.db",
+        MIGRATION_DATABASE_URL=None,
+        TEST_DATABASE_URL=None,
+        TEST_MIGRATION_DATABASE_URL=None,
+        AUDIT_HMAC_SECRET="test-audit-secret-is-long-enough-123456",
+        SMTP_HOST="smtp.gmail.com",
+        SMTP_USERNAME=None,
+        SMTP_PASSWORD=None,
+        SMTP_FROM_ADDRESS=None,
+        PUBLIC_APP_URL="https://trustvault.example",
+    )
+
+    with pytest.raises(EmailDeliveryError) as error:
+        SMTPEmailSender(config).ensure_configured()
+
+    assert "SMTP_USERNAME" in error.value.message
+    assert "SMTP_PASSWORD" in error.value.message
+    assert "SMTP_FROM_ADDRESS" in error.value.message
+    assert "smtp.gmail.com" not in error.value.message
+    assert "test-audit-secret" not in error.value.message
 
 
 def _register_pending(client: TestClient, email: str) -> tuple[dict, str]:

@@ -14,17 +14,20 @@ class SMTPEmailSender:
         self._settings = settings or get_settings()
 
     def ensure_configured(self) -> None:
-        if not all(
-            (
-                self._settings.SMTP_HOST,
-                self._settings.SMTP_USERNAME,
-                self._settings.SMTP_PASSWORD,
-                self._settings.SMTP_FROM_ADDRESS,
-                self._settings.PUBLIC_APP_URL,
-            )
-        ):
+        required_settings = {
+            "SMTP_HOST": self._settings.SMTP_HOST,
+            "SMTP_USERNAME": self._settings.SMTP_USERNAME,
+            "SMTP_PASSWORD": self._settings.SMTP_PASSWORD,
+            "SMTP_FROM_ADDRESS": self._settings.SMTP_FROM_ADDRESS,
+            "PUBLIC_APP_URL": self._settings.PUBLIC_APP_URL,
+        }
+        missing_settings = [
+            name for name, value in required_settings.items() if not value
+        ]
+        if missing_settings:
             raise EmailDeliveryError(
-                "Email verification is not configured. Contact the application administrator."
+                "Email verification is not configured. Missing settings: "
+                f"{', '.join(missing_settings)}."
             )
 
     def send_verification_email(self, recipient: str, token: str) -> None:
