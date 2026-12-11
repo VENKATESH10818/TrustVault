@@ -12,7 +12,7 @@ Conventional file-sharing tools frequently rely on long-lived pre-signed URLs, p
 
 ## Key Features
 
-- **Authentication & Session Security**: Registration (hardcoded `USER` role), Argon2id password hashing, constant-time dummy verification, PostgreSQL-backed atomic rate limiting on login and registration (`429 Retry-After`, fail-closed `503`), `HttpOnly`/`SameSite` session cookies (stored only as HMAC-SHA256 digests), and `X-CSRF-Token` verification on all state-changing requests.
+- **Authentication & Session Security**: Email verification before sign-in using a single-use, 24-hour token, Argon2id password hashing, constant-time dummy verification, PostgreSQL-backed atomic rate limiting, `HttpOnly`/`SameSite` session cookies (stored only as HMAC-SHA256 digests), and `X-CSRF-Token` verification on state-changing requests.
 - **Private Document Storage**: Extension allowlist (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.txt`), filename traversal/control-character rejection, declared MIME consistency check, magic-byte / UTF-8 validation, 10 MiB size cap, random 32-hex UUIDv4 storage keys, `Path.is_relative_to` containment, and transactional rollback cleanup.
 - **Owner-Controlled Sharing & Immediate Revocation (G1–G4)**:
   - Separate `/documents/{id}/view` (`Content-Disposition: inline`) and `/documents/{id}/download` (`Content-Disposition: attachment`) streaming endpoints.
@@ -93,6 +93,7 @@ sequenceDiagram
 Copy-Item .env.example .env
 ```
 Replace all `CHANGE_ME_*` passwords, `SECRET_KEY`, and `AUDIT_HMAC_SECRET` with unique 32+ byte random values (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, and `PUBLIC_APP_URL` with your email provider's authenticated TLS SMTP settings. Registration returns an error until SMTP is configured. In production, `PUBLIC_APP_URL` must be the HTTPS frontend origin. Keep SMTP credentials only in environment-variable/secret settings, never in Git.
 
 ### 2. Docker Compose (Development Stack)
 ```powershell

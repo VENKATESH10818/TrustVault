@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.dependencies.email import get_email_sender
 from app.main import app
 from app.models import Base
 from app.routers.documents import get_storage_backend
@@ -21,6 +22,23 @@ settings = get_settings()
 
 if not settings.TEST_DATABASE_URL:
     raise RuntimeError("TEST_DATABASE_URL must be configured before running tests.")
+
+
+class CapturingEmailSender:
+    """Test-only sender that keeps verification tokens out of application responses."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def ensure_configured(self) -> None:
+        return None
+
+    def send_verification_email(self, recipient: str, token: str) -> None:
+        self.sent.append((recipient, token))
+
+    @property
+    def latest_token(self) -> str:
+        return self.sent[-1][1]
 
 
 def _assert_isolated_test_db(test_url: str, prod_url: str) -> None:
@@ -185,10 +203,14 @@ def client(db_session: Session, private_storage: LocalPrivateStorage) -> Generat
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
+    email_sender = CapturingEmailSender()
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_storage_backend] = lambda: private_storage
+    app.dependency_overrides[get_email_sender] = lambda: email_sender
+    app.state.test_email_sender = email_sender
 
     with TestClient(app) as test_client:
         yield test_client
 
+    app.state.test_email_sender = None
     app.dependency_overrides.clear()

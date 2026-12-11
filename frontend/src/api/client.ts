@@ -62,7 +62,13 @@ async function rawFetch(path: string, options: RequestInit = {}): Promise<Respon
 
   if (response.status === 401) {
     setCsrfToken(null);
-    if (path !== "/auth/login" && path !== "/auth/register" && path !== "/auth/me") {
+    if (
+      path !== "/auth/login" &&
+      path !== "/auth/register" &&
+      path !== "/auth/verify-email" &&
+      path !== "/auth/resend-verification" &&
+      path !== "/auth/me"
+    ) {
       onUnauthorized?.();
     }
   }
@@ -89,6 +95,18 @@ export const api = {
     request<User>("/auth/register", {
       method: "POST",
       body: JSON.stringify({ email, full_name: fullName, password }),
+    }),
+
+  verifyEmail: (token: string) =>
+    request<{ message: string }>("/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+
+  resendVerification: (email: string) =>
+    request<{ message: string }>("/auth/resend-verification", {
+      method: "POST",
+      body: JSON.stringify({ email }),
     }),
 
   login: async (email: string, password: string) => {

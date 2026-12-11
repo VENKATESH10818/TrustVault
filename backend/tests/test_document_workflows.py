@@ -17,6 +17,11 @@ def _register(client: TestClient, email: str) -> dict:
         json={"email": email, "full_name": "Test User", "password": PASSWORD},
     )
     assert response.status_code == 201, response.text
+    verification = client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": client.app.state.test_email_sender.latest_token},
+    )
+    assert verification.status_code == 200, verification.text
     return response.json()
 
 

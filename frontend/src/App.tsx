@@ -10,6 +10,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { SharedWithMePage } from "./pages/SharedWithMePage";
 import { SharingPage } from "./pages/SharingPage";
 import { UploadPage } from "./pages/UploadPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import type { User } from "./types/auth";
 
 type AuthView = "login" | "register";
@@ -24,11 +25,14 @@ type AppRoute =
   | { page: "profile" };
 
 export function App() {
+  const [verificationToken, setVerificationToken] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get("verify_email"),
+  );
   const [user, setUser] = useState<User | null>(null);
   const [authView, setAuthView] = useState<AuthView>("login");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [route, setRoute] = useState<AppRoute>({ page: "dashboard" });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !verificationToken);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -40,12 +44,35 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (verificationToken) {
+      return;
+    }
+
     api
       .me()
       .then((currentUser) => setUser(currentUser))
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
-  }, []);
+  }, [verificationToken]);
+
+  if (verificationToken) {
+    return (
+      <VerifyEmailPage
+        token={verificationToken}
+        onVerified={() => {
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}`,
+          );
+          setVerificationToken(null);
+          setLoading(true);
+          setAuthView("login");
+          setAuthNotice("Email verified. You can now sign in.");
+        }}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -78,7 +105,7 @@ export function App() {
           ) : (
             <RegisterPage
               onRegistered={() => {
-                setAuthNotice("Account created. Please sign in.");
+                setAuthNotice("Check your inbox and verify your email before signing in.");
                 setAuthView("login");
               }}
               onSwitchToLogin={() => setAuthView("login")}

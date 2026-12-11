@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 import uuid
 
@@ -58,6 +59,7 @@ def _create_user(SessionFactory, email: str) -> User:
             full_name="Concurrent User",
             password_hash=PASSWORD_HASH,
             is_active=True,
+            email_verified_at=datetime.now(timezone.utc),
         )
         db.add(user)
         db.commit()

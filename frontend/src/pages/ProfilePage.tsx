@@ -33,11 +33,14 @@ export function ProfilePage({ user, onUserUpdated, onLogout }: ProfilePageProps)
 
   async function handleLogout() {
     setLoggingOut(true);
+    setError(null);
     try {
       await api.logout();
+      onLogout();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to sign out. Please try again.");
     } finally {
       setLoggingOut(false);
-      onLogout();
     }
   }
 

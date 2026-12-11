@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import uuid
 
 from fastapi.testclient import TestClient
@@ -15,6 +16,11 @@ def _register(client: TestClient, email: str, full_name: str = "Test User") -> d
         json={"email": email, "full_name": full_name, "password": PASSWORD},
     )
     assert res.status_code == 201, res.text
+    verification = client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": client.app.state.test_email_sender.latest_token},
+    )
+    assert verification.status_code == 200, verification.text
     return res.json()
 
 
@@ -320,6 +326,7 @@ def test_g4_owner_admin_mutations_and_ordinary_user_denials(
         password_hash=hash_password(PASSWORD),
         role=UserRole.ADMIN,
         is_active=True,
+        email_verified_at=datetime.now(timezone.utc),
     )
     db_session.add(admin_user)
     db_session.commit()

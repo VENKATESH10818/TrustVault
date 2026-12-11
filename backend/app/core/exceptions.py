@@ -60,6 +60,13 @@ class RateLimitBackendUnavailableError(TrustVaultError):
         )
 
 
+class EmailDeliveryError(TrustVaultError):
+    """Raised when email verification cannot be configured or delivered."""
+
+    def __init__(self, message: str = "Email delivery is temporarily unavailable.") -> None:
+        super().__init__(message, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
 class StorageValidationError(TrustVaultError):
     """Raised when uploaded file validation or path safety fails."""
 

@@ -115,6 +115,13 @@ AI-generated change was correct simply because it passed a test.
   configuration regression test.
 - **Evidence:** `app/main.py`; `test_configuration.py::test_production_settings_reject_wildcard_trusted_hosts`.
 
+### 12. Inbox ownership during account creation
+
+- **Need:** Reject sign-in from accounts created with an address the user does not control.
+- **Design:** Keep the existing Pydantic email syntax validation and add a single-use, 24-hour inbox verification token. Store only its HMAC digest, rate-limit resends, require verification before login, and avoid sending the token in an API response.
+- **Safety detail:** The emailed URL carries the token in its fragment; the frontend requires a button click before submitting it. Existing accounts are backfilled as verified to prevent deployment lockout.
+- **Evidence:** `test_email_verification.py`; SMTP configuration and delivery require testing with the chosen provider before production use.
+
 ## Verification commands used
 
 ```powershell
