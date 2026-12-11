@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.dependencies.auth import get_current_user, verify_csrf
+from app.dependencies.auth import get_client_ip, get_current_user, verify_csrf
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 from app.schemas.document import (
@@ -80,7 +80,7 @@ async def upload_document(
             filename=file.filename or "",
             content=content,
             declared_content_type=file.content_type,
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent"),
         )
         return DocumentResponse.model_validate(document)
@@ -146,7 +146,7 @@ def get_document_metadata(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.VIEW,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     base = DocumentResponse.model_validate(doc).model_dump()
@@ -172,7 +172,7 @@ def update_document_metadata(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.UPDATE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     updated = DocumentService(db).update_metadata(
@@ -180,7 +180,7 @@ def update_document_metadata(
         actor_id=current_user.id,
         title=payload.title,
         as_admin=(current_user.role == UserRole.ADMIN and doc.owner_id != current_user.id),
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return DocumentResponse.model_validate(updated)
@@ -200,14 +200,14 @@ def delete_document(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.DELETE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     DocumentService(db, storage).delete(
         document=doc,
         actor_id=current_user.id,
         as_admin=(current_user.role == UserRole.ADMIN and doc.owner_id != current_user.id),
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -226,7 +226,7 @@ def view_document(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.VIEW,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     stream = storage.open_stream(doc.storage_key)
@@ -234,7 +234,7 @@ def view_document(
         document=doc,
         actor_id=current_user.id,
         effective_permission=effective_permission,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     headers = {
@@ -257,7 +257,7 @@ def download_document(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.DOWNLOAD,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     stream = storage.open_stream(doc.storage_key)
@@ -265,7 +265,7 @@ def download_document(
         document=doc,
         actor_id=current_user.id,
         effective_permission=effective_permission,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     headers = {
@@ -287,7 +287,7 @@ def list_document_shares(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.SHARE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     shares = SharingService(db).list_for_document(document_id)
@@ -322,7 +322,7 @@ def create_document_share(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.SHARE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     share = SharingService(db).grant(
@@ -332,7 +332,7 @@ def create_document_share(
         recipient_email=str(payload.recipient_email),
         permission=payload.permission,
         expires_at=payload.expires_at,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return ShareResponse.model_validate(share)
@@ -353,7 +353,7 @@ def update_document_share(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.SHARE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     share = SharingService(db).update_permission(
@@ -362,7 +362,7 @@ def update_document_share(
         updated_by_id=current_user.id,
         permission=payload.permission,
         expires_at=payload.expires_at,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return ShareResponse.model_validate(share)
@@ -385,14 +385,14 @@ def revoke_document_share(
         user=current_user,
         document_id=document_id,
         operation=DocumentOperation.SHARE,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     SharingService(db).revoke(
         document_id=document_id,
         share_id=share_id,
         revoked_by_id=current_user.id,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

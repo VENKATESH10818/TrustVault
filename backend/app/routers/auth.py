@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.dependencies.auth import get_current_user, verify_csrf
+from app.dependencies.auth import get_client_ip, get_current_user, verify_csrf
 from app.models.session import UserSession
 from app.models.user import User
 from app.schemas.auth import LoginRequest, MessageResponse, RegisterRequest
@@ -12,18 +12,6 @@ from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
-
-
-def _client_ip(request: Request) -> str | None:
-    if settings.TRUST_PROXY_HEADERS:
-        forwarded_for = request.headers.get("x-forwarded-for")
-        if forwarded_for:
-            first_hop = forwarded_for.split(",", 1)[0].strip()
-            if first_hop:
-                return first_hop
-    if request.client:
-        return request.client.host
-    return None
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -37,7 +25,7 @@ def register(
         email=payload.email,
         full_name=payload.full_name,
         password=payload.password,
-        ip_address=_client_ip(request),
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return UserResponse.model_validate(user)
@@ -54,7 +42,7 @@ def login(
     user, raw_session_token, raw_csrf_token = AuthService(db).login(
         email=payload.email,
         password=payload.password,
-        ip_address=_client_ip(request),
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
 
@@ -94,7 +82,7 @@ def logout(
     """Invalidate the current server-side session and clear cookies."""
     AuthService(db).logout(
         session=session,
-        ip_address=_client_ip(request),
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     response.delete_cookie(

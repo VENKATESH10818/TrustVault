@@ -55,6 +55,19 @@ def verify_csrf(
     return session
 
 
+def get_client_ip(request: Request) -> str | None:
+    """Resolve client IP, honoring X-Forwarded-For only when TRUST_PROXY_HEADERS is enabled."""
+    if settings.TRUST_PROXY_HEADERS:
+        forwarded_for = request.headers.get("x-forwarded-for")
+        if forwarded_for:
+            first_hop = forwarded_for.split(",", 1)[0].strip()
+            if first_hop:
+                return first_hop
+    if request.client:
+        return request.client.host
+    return None
+
+
 def require_admin(user: User = Depends(get_current_user)) -> User:
     """Require the authenticated user to have the ADMIN role."""
     if user.role != UserRole.ADMIN:
