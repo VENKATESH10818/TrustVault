@@ -23,6 +23,7 @@ export function ProfilePage({ user, onUserUpdated, onLogout }: ProfilePageProps)
     try {
       const updated = await api.updateProfile(fullName);
       onUserUpdated(updated);
+      setFullName(updated.full_name);
       setMessage("Profile updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update profile");
@@ -73,8 +74,12 @@ export function ProfilePage({ user, onUserUpdated, onLogout }: ProfilePageProps)
           />
         </div>
         <div className="between">
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {saving ? "Saving..." : "Save Profile"}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || fullName.trim() === user.full_name.trim()}
+          >
+            {saving ? "Saving..." : "Save Changes"}
           </button>
           <button type="button" className="btn btn-danger" onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? "Signing out..." : "Sign Out"}

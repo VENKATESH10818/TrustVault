@@ -10,8 +10,16 @@ export function RegisterPage({ onRegistered, onSwitchToLogin }: RegisterPageProp
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const passwordChecks = [
+    { label: "12 characters", valid: password.length >= 12 },
+    { label: "One uppercase letter", valid: /[A-Z]/.test(password) },
+    { label: "One lowercase letter", valid: /[a-z]/.test(password) },
+    { label: "One number", valid: /\d/.test(password) },
+  ];
+  const passwordIsValid = passwordChecks.every((check) => check.valid);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -28,9 +36,10 @@ export function RegisterPage({ onRegistered, onSwitchToLogin }: RegisterPageProp
   }
 
   return (
-    <section className="card">
-      <h2>Create TrustVault Account</h2>
-      <p className="muted">All new accounts are registered with standard user privileges.</p>
+    <section className="card auth-card">
+      <p className="eyebrow">GET STARTED</p>
+      <h2>Create your account</h2>
+      <p className="muted">Set up your private workspace in a few steps.</p>
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="reg-name">Full Name</label>
@@ -55,16 +64,35 @@ export function RegisterPage({ onRegistered, onSwitchToLogin }: RegisterPageProp
           />
         </div>
         <div className="field">
-          <label htmlFor="reg-password">Password (min 12 chars, upper/lower/digit)</label>
-          <input
-            id="reg-password"
-            type="password"
-            required
-            minLength={12}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-          />
+          <label htmlFor="reg-password">Create password</label>
+          <div className="password-input">
+            <input
+              id="reg-password"
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={12}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              aria-describedby="password-requirements"
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+          <ul className="password-checklist" id="password-requirements" aria-live="polite">
+            {passwordChecks.map((check) => (
+              <li className={check.valid ? "valid" : ""} key={check.label}>
+                <span aria-hidden="true">{check.valid ? "✓" : "·"}</span>
+                {check.label}
+              </li>
+            ))}
+          </ul>
         </div>
         {error && (
           <div className="alert alert-error" role="alert">
@@ -72,11 +100,11 @@ export function RegisterPage({ onRegistered, onSwitchToLogin }: RegisterPageProp
           </div>
         )}
         <div className="between">
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Creating..." : "Create Account"}
+          <button type="submit" className="btn btn-primary" disabled={submitting || !passwordIsValid}>
+            {submitting ? "Creating account..." : "Create account"}
           </button>
-          <button type="button" className="btn" onClick={onSwitchToLogin}>
-            Back to Sign In
+          <button type="button" className="btn btn-secondary" onClick={onSwitchToLogin}>
+            Already have an account? Sign in
           </button>
         </div>
       </form>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { SharedDocumentItem } from "../types/models";
 
@@ -11,23 +11,21 @@ export function SharedWithMePage({ onViewDocument }: SharedWithMePageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    api
-      .listSharedWithMe()
-      .then((data) => {
-        if (active) setDocs(data);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load shared documents");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadDocs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setDocs(await api.listSharedWithMe());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load shared documents");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadDocs();
+  }, [loadDocs]);
 
   async function handleDownload(doc: SharedDocumentItem) {
     setError(null);
@@ -39,19 +37,32 @@ export function SharedWithMePage({ onViewDocument }: SharedWithMePageProps) {
   }
 
   return (
-    <section className="card">
-      <h2>Shared With Me</h2>
-      <p className="muted">
-        Documents explicitly shared with your account. Permissions are enforced server-side on every
-        request.
-      </p>
+    <section className="card documents-card">
+      <div className="between page-heading">
+        <div>
+          <div className="page-title-row">
+            <h2>Shared with me</h2>
+            <span className="count-pill">{docs.length}</span>
+          </div>
+          <p className="muted">
+            Documents shared with your account. Access is checked on every request.
+          </p>
+        </div>
+        <button type="button" className="btn" onClick={() => void loadDocs()} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
 
       {error && <div className="alert alert-error">{error}</div>}
 
       {loading ? (
-        <p className="muted">Loading shared documents...</p>
+        <div className="loading-state"><span className="loading-spinner" /> Loading shared documents…</div>
       ) : docs.length === 0 ? (
-        <p className="muted">No active documents are currently shared with you.</p>
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">⇄</span>
+          <h3>Nothing shared with you yet</h3>
+          <p>When someone shares a document with your account, it will appear here.</p>
+        </div>
       ) : (
         <div className="table-wrap">
           <table>

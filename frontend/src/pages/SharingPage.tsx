@@ -18,11 +18,14 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
   const [shares, setShares] = useState<ShareDetail[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [recipients, setRecipients] = useState<RecipientOption[]>([]);
+  const [recipientsLoading, setRecipientsLoading] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState("");
   const [permission, setPermission] = useState<SharePermission>("view");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [updatingShareId, setUpdatingShareId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recipientError, setRecipientError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ShareDetail | null>(null);
   const [revoking, setRevoking] = useState(false);
@@ -50,13 +53,22 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
 
   useEffect(() => {
     let active = true;
+    setRecipientsLoading(true);
     api
       .searchUsers(searchQuery)
       .then((list) => {
-        if (active) setRecipients(list);
+        if (active) {
+          setRecipients(list);
+          setRecipientError(null);
+          setRecipientsLoading(false);
+        }
       })
-      .catch(() => {
-        if (active) setRecipients([]);
+      .catch((err: unknown) => {
+        if (active) {
+          setRecipients([]);
+          setRecipientError(err instanceof Error ? err.message : "Unable to search users.");
+          setRecipientsLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -87,12 +99,15 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
   async function handlePermissionToggle(share: ShareDetail, nextPerm: SharePermission) {
     setError(null);
     setNotice(null);
+    setUpdatingShareId(share.id);
     try {
       await api.updateShare(documentId, share.id, nextPerm, share.expires_at);
       setNotice(`Updated ${share.recipient_email} to ${nextPerm.toUpperCase()}.`);
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update permission");
+    } finally {
+      setUpdatingShareId(null);
     }
   }
 
@@ -134,7 +149,15 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
       ) : (
         <>
           <div className="card">
-            <h2>Sharing Management{doc ? `: ${doc.title}` : ""}</h2>
+            <div className="between page-heading">
+              <div>
+                <h2>Sharing Management</h2>
+                {doc && <p className="muted">{doc.title}</p>}
+              </div>
+              <span className="count-pill">
+                {shares.filter((share) => share.revoked_at === null).length} active
+              </span>
+            </div>
             <p className="muted">
               Only the document owner or authorized admin can grant, modify, or revoke shares.
             </p>
@@ -165,6 +188,13 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
                       </option>
                     ))}
                   </select>
+                  {recipientsLoading ? (
+                    <small className="field-note" role="status">Searching users...</small>
+                  ) : recipientError ? (
+                    <small className="field-note field-note-error" role="status">{recipientError}</small>
+                  ) : searchQuery && recipients.length === 0 ? (
+                    <small className="field-note" role="status">No matching users found.</small>
+                  ) : null}
                 </div>
                 <div className="field">
                   <label htmlFor="share-perm">Permission</label>
@@ -178,7 +208,7 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
                   </select>
                 </div>
               </div>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <button type="submit" className="btn btn-primary" disabled={submitting || !!recipientError}>
                 {submitting ? "Granting..." : "Grant Share"}
               </button>
             </form>
@@ -232,6 +262,7 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
                                 <button
                                   type="button"
                                   className="btn"
+                                  disabled={updatingShareId !== null}
                                   onClick={() =>
                                     handlePermissionToggle(
                                       s,
@@ -239,11 +270,14 @@ export function SharingPage({ documentId, onBack }: SharingPageProps) {
                                     )
                                   }
                                 >
-                                  Switch to {s.permission === "view" ? "DOWNLOAD" : "VIEW"}
+                                  {updatingShareId === s.id
+                                    ? "Updating..."
+                                    : `Switch to ${s.permission === "view" ? "DOWNLOAD" : "VIEW"}`}
                                 </button>
                                 <button
                                   type="button"
                                   className="btn btn-danger"
+                                  disabled={updatingShareId !== null}
                                   onClick={() => setRevokeTarget(s)}
                                 >
                                   Revoke

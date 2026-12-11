@@ -22,7 +22,7 @@ export function AuditLogsPage({ user }: AuditLogsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [verifyResult, setVerifyResult] = useState<AuditVerificationResponse | null>(null);
 
-  const loadLogs = useCallback(async (nextOffset = offset) => {
+  const loadLogs = useCallback(async (nextOffset = 0) => {
     setLoading(true);
     setError(null);
     try {
@@ -41,7 +41,7 @@ export function AuditLogsPage({ user }: AuditLogsPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [actionFilter, outcomeFilter, docIdFilter, offset, limit]);
+  }, [actionFilter, outcomeFilter, docIdFilter, limit]);
 
   useEffect(() => {
     void loadLogs(0);

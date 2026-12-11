@@ -24,6 +24,7 @@ export function MyDocumentsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<OwnedDocumentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -68,25 +69,63 @@ export function MyDocumentsPage({
     }
   }
 
+  const filteredDocs = docs.filter((doc) =>
+    `${doc.title} ${doc.original_filename}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
   return (
-    <section className="card">
-      <div className="between" style={{ marginBottom: "1rem" }}>
+    <section className="card documents-card">
+      <div className="between page-heading">
         <div>
-          <h2>My Documents</h2>
+          <div className="page-title-row">
+            <h2>My documents</h2>
+            <span className="count-pill">{docs.length}</span>
+          </div>
           <p className="muted">Documents you uploaded and own. Private by default.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onGoToUpload}>
-          + Upload Document
+          <span aria-hidden="true">＋</span> Upload document
         </button>
       </div>
 
       {notice && <div className="alert alert-success">{notice}</div>}
       {error && <div className="alert alert-error">{error}</div>}
 
+      <div className="documents-toolbar">
+        <label className="search-field">
+          <span className="search-icon" aria-hidden="true">⌕</span>
+          <span className="sr-only">Search your documents</span>
+          <input
+            type="search"
+            placeholder="Search by title or file name"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <button type="button" className="btn" onClick={() => void loadDocs()} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+
       {loading ? (
-        <p className="muted">Loading your documents...</p>
+        <div className="loading-state"><span className="loading-spinner" /> Loading your documents…</div>
       ) : docs.length === 0 ? (
-        <p className="muted">You have not uploaded any documents yet.</p>
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">▤</span>
+          <h3>Your vault is ready</h3>
+          <p>Upload a document to keep it private and share it with the right people.</p>
+          <button type="button" className="btn btn-primary" onClick={onGoToUpload}>
+            Upload your first document
+          </button>
+        </div>
+      ) : filteredDocs.length === 0 ? (
+        <div className="empty-state empty-state-compact">
+          <h3>No matching documents</h3>
+          <p>Try a different title or file name.</p>
+          <button type="button" className="btn" onClick={() => setQuery("")}>
+            Clear search
+          </button>
+        </div>
       ) : (
         <div className="table-wrap">
           <table>
@@ -101,7 +140,7 @@ export function MyDocumentsPage({
               </tr>
             </thead>
             <tbody>
-              {docs.map((doc) => (
+              {filteredDocs.map((doc) => (
                 <tr key={doc.id}>
                   <td>
                     <strong>{doc.title}</strong>

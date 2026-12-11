@@ -11,6 +11,7 @@ interface LoginPageProps {
 export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,9 +30,10 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
   }
 
   return (
-    <section className="card">
-      <h2>Sign In to TrustVault</h2>
-      <p className="muted">Authenticated session cookies and CSRF protection are enforced.</p>
+    <section className="card auth-card">
+      <p className="eyebrow">WELCOME BACK</p>
+      <h2>Sign in to your vault</h2>
+      <p className="muted">Access your documents and manage who can see them.</p>
       {notice && <div className="alert alert-info">{notice}</div>}
       <form onSubmit={handleSubmit}>
         <div className="field">
@@ -47,14 +49,24 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
         </div>
         <div className="field">
           <label htmlFor="login-password">Password</label>
-          <input
-            id="login-password"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-          />
+          <div className="password-input">
+            <input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
         </div>
         {error && (
           <div className="alert alert-error" role="alert">
@@ -63,10 +75,10 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
         )}
         <div className="between">
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Signing in..." : "Sign In"}
+            {submitting ? "Signing in..." : "Sign in"}
           </button>
-          <button type="button" className="btn" onClick={onSwitchToRegister}>
-            Create Account
+          <button type="button" className="btn btn-secondary" onClick={onSwitchToRegister}>
+            Create an account
           </button>
         </div>
       </form>
