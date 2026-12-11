@@ -1,7 +1,9 @@
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    STORAGE_BACKEND=local \
+    LOCAL_STORAGE_ROOT=/var/lib/trustvault/private_storage
 
 WORKDIR /app
 
