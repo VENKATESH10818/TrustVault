@@ -93,7 +93,7 @@ sequenceDiagram
 Copy-Item .env.example .env
 ```
 Replace all `CHANGE_ME_*` passwords, `SECRET_KEY`, and `AUDIT_HMAC_SECRET` with unique 32+ byte random values (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
-Configure `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, and `PUBLIC_APP_URL`. Create a Resend API key and verify a sender domain in the [Resend dashboard](https://resend.com/domains); the sender address must use that verified domain. Resend's test sender can only deliver to the account owner's email address. Registration returns an error until the API key and sender address are configured. In production, `PUBLIC_APP_URL` must be the HTTPS frontend origin. Store the API key only in environment-variable/secret settings, never in Git.
+Registration creates an account immediately; no email-delivery provider or inbox verification is required. Users still need a valid email address format and password.
 
 ### 2. Docker Compose (Development Stack)
 ```powershell

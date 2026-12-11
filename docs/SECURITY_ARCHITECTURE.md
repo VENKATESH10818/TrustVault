@@ -138,9 +138,7 @@ Missing documents and existing documents without an owner/admin/active-share rel
 
 - **Password Hashing**: Argon2id (`time_cost=3`, `memory_cost=65536`, `parallelism=4`) via `argon2-cffi`.
 - **Timing-Safe Login**: Unknown emails execute a dummy Argon2id verification to prevent timing-based user enumeration.
-- **Email Ownership**: Registration creates an unverified account and emails a random, single-use verification token. Only its HMAC digest is stored; the token expires after 24 hours. Existing accounts are marked verified by migration. Unverified accounts cannot sign in or receive document shares.
-- **Resend Protection**: Verification resends are rate-limited per client IP and email. The response is generic and does not disclose whether the address is registered.
-- **Email API Delivery**: Verification mail is sent to Resend through its HTTPS API. `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, and `PUBLIC_APP_URL` must be set outside source control; production links must use HTTPS. Provider failures are logged without API credentials, recipient addresses, response bodies, or verification tokens. The token is placed in the URL fragment and is submitted only after an explicit user click.
+- **Account Registration**: Registration validates email syntax and password policy, hashes the password with Argon2id, and creates a user immediately. It does not prove control of the email address; users may sign in and receive document shares without inbox verification.
 - **Rate Limiting**: Atomic PostgreSQL upserts count attempts by `(client_ip)` and `(client_ip, email)` in a fixed, expiring window. Keys are HMACed before persistence. All workers use the same `login_rate_limits` table; unavailable rate-limit storage fails closed with HTTP 503. Rejections return HTTP 429 with `Retry-After`.
 - **Cookies**:
   - `trustvault_session`: `HttpOnly`, `SameSite=Lax`, `Secure` (configurable for HTTPS).
@@ -168,7 +166,7 @@ Missing documents and existing documents without an owner/admin/active-share rel
 - **Historical Sealing**: Migration `20261210_0004` deterministically orders pre-existing audit rows by `(created_at, id)`, sets sequence numbers and links, uses the 64-zero genesis hash, and HMACs the shared canonical JSON format. It preserves event fields and verifies every new link and HMAC before commit. This seals old records at migration time; it cannot establish that they were untampered before that point.
 - **Database Roles**: The schema-migration role owns `public` and application objects and is used only by the one-shot migration service. The runtime role is a separate non-superuser without migration-role membership or schema `CREATE`; it receives application CRUD, but only `SELECT` and `INSERT` on `audit_logs`. The runtime role does not own the audit table, cannot update/delete it, alter ownership, alter schema permissions, or disable its trigger. The Alembic version table is not granted to runtime.
 - **Concurrency Serialization**: PostgreSQL transactions acquire `pg_advisory_xact_lock(74829104)` before reading the chain head and inserting the next record, guaranteeing strictly contiguous `sequence_number` values and unbroken `previous_hash` linkage.
-- **Transactional Consistency**: Audit insertion executes in the same database transaction as the business action (`UPLOAD`, `SHARE`, `SHARE_UPDATE`, `REVOKE`, `VIEW`, `DOWNLOAD`, `UPDATE`, `DELETE`, `LOGIN`, `LOGOUT`, `REGISTER`, `EMAIL_VERIFICATION`, `EMAIL_VERIFICATION_RESEND`). Failed or rolled-back transactions leave no misleading success records.
+- **Transactional Consistency**: Audit insertion executes in the same database transaction as the business action (`UPLOAD`, `SHARE`, `SHARE_UPDATE`, `REVOKE`, `VIEW`, `DOWNLOAD`, `UPDATE`, `DELETE`, `LOGIN`, `LOGOUT`, `REGISTER`). Failed or rolled-back transactions leave no misleading success records.
 - **Verification**: `AuditService.verify_chain()` (exposed to admins at `GET /api/v1/audit-logs/verify`) validates sequence continuity, `previous_hash` linkage, and HMAC-SHA256 signatures across all rows.
 - **Privileged-Administrator Limitations**: A PostgreSQL superuser can bypass role grants and triggers; with `AUDIT_HMAC_SECRET`, they can rewrite the chain. Even without the key, a privileged administrator may truncate a suffix, so a database-only chain cannot prove completeness. The key is available to the application process, so compromise of that process can also forge entries. Production deployments should externally anchor chain heads and manage keys with a KMS/HSM. Migration 0004 requires the migration role to own `public` and `audit_logs`; existing installations may need a DBA-led ownership transfer before the upgrade.
 
@@ -180,8 +178,6 @@ Missing documents and existing documents without an owner/admin/active-share rel
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | Public | No | Health check |
 | `POST` | `/api/v1/auth/register` | Public | No | Register ordinary user (`role=user`) |
-| `POST` | `/api/v1/auth/verify-email` | Public | No | Verify a one-time email token |
-| `POST` | `/api/v1/auth/resend-verification` | Public | No | Request a verification link (generic response) |
 | `POST` | `/api/v1/auth/login` | Public (rate-limited) | No | Authenticate & issue session/CSRF cookies |
 | `POST` | `/api/v1/auth/logout` | Session | Yes | Revoke session & clear cookies |
 | `GET` | `/api/v1/auth/me` | Session | No | Current user profile |

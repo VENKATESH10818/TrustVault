@@ -4,19 +4,15 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.dependencies.auth import get_client_ip, get_current_user, verify_csrf
-from app.dependencies.email import get_email_sender
 from app.models.session import UserSession
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
     MessageResponse,
     RegisterRequest,
-    ResendVerificationRequest,
-    VerifyEmailRequest,
 )
 from app.schemas.user import AuthSessionResponse, UserResponse
 from app.services.auth_service import AuthService
-from app.services.email_service import ResendEmailSender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -27,55 +23,16 @@ def register(
     payload: RegisterRequest,
     request: Request,
     db: Session = Depends(get_db),
-    email_sender: ResendEmailSender = Depends(get_email_sender),
 ) -> UserResponse:
-    """Register a pending account and email a one-time verification link."""
-    email_sender.ensure_configured()
-    user, raw_token = AuthService(db).register(
+    """Register a user account without requiring email verification."""
+    user = AuthService(db).register(
         email=payload.email,
         full_name=payload.full_name,
         password=payload.password,
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    email_sender.send_verification_email(user.email, raw_token)
     return UserResponse.model_validate(user)
-
-
-@router.post("/verify-email", response_model=MessageResponse)
-def verify_email(
-    payload: VerifyEmailRequest,
-    request: Request,
-    db: Session = Depends(get_db),
-) -> MessageResponse:
-    """Verify an email address using its single-use, time-limited token."""
-    AuthService(db).verify_email(payload.token, ip_address=get_client_ip(request))
-    return MessageResponse(message="Email verified. You can now sign in.")
-
-
-@router.post(
-    "/resend-verification",
-    response_model=MessageResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-def resend_verification(
-    payload: ResendVerificationRequest,
-    request: Request,
-    db: Session = Depends(get_db),
-    email_sender: ResendEmailSender = Depends(get_email_sender),
-) -> MessageResponse:
-    """Send a fresh verification link without disclosing whether an account exists."""
-    email_sender.ensure_configured()
-    verification = AuthService(db).resend_email_verification(
-        email=str(payload.email),
-        ip_address=get_client_ip(request),
-    )
-    if verification is not None:
-        recipient, raw_token = verification
-        email_sender.send_verification_email(recipient, raw_token)
-    return MessageResponse(
-        message="If an unverified account exists for that address, a verification email has been sent."
-    )
 
 
 @router.post("/login", response_model=AuthSessionResponse)

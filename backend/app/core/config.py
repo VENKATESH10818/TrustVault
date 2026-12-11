@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlparse
 
-from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,10 +42,6 @@ class Settings(BaseSettings):
     REGISTER_RATE_LIMIT_MAX_ATTEMPTS: int = 10
     REGISTER_RATE_LIMIT_WINDOW_SECONDS: int = 60
     TRUST_PROXY_HEADERS: bool = False
-    RESEND_API_KEY: SecretStr | None = None
-    EMAIL_FROM_ADDRESS: EmailStr | None = None
-    PUBLIC_APP_URL: str | None = None
-
     DATABASE_URL: str = Field(min_length=1)
     MIGRATION_DATABASE_URL: str | None = None
     TEST_DATABASE_URL: str | None = None
@@ -62,18 +58,6 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
     ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1", "testserver"]
-
-    @field_validator(
-        "RESEND_API_KEY",
-        "EMAIL_FROM_ADDRESS",
-        "PUBLIC_APP_URL",
-        mode="before",
-    )
-    @classmethod
-    def normalize_empty_email_settings(cls, value):
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
@@ -134,19 +118,6 @@ class Settings(BaseSettings):
             raise ValueError("Login rate-limit values must be positive.")
         if self.REGISTER_RATE_LIMIT_MAX_ATTEMPTS < 1 or self.REGISTER_RATE_LIMIT_WINDOW_SECONDS < 1:
             raise ValueError("Registration rate-limit values must be positive.")
-        if self.PUBLIC_APP_URL:
-            frontend_url = urlparse(self.PUBLIC_APP_URL)
-            if (
-                frontend_url.scheme not in ("http", "https")
-                or not frontend_url.hostname
-                or frontend_url.username
-                or frontend_url.password
-                or frontend_url.query
-                or frontend_url.fragment
-            ):
-                raise ValueError("PUBLIC_APP_URL must be an absolute HTTP(S) URL without credentials, query, or fragment.")
-            if self.ENVIRONMENT == "production" and frontend_url.scheme != "https":
-                raise ValueError("PUBLIC_APP_URL must use HTTPS in production.")
         if self.MAX_UPLOAD_SIZE_BYTES < 1:
             raise ValueError("MAX_UPLOAD_SIZE_BYTES must be positive.")
         if self.STORAGE_BACKEND == "r2":

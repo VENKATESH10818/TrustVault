@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 import uuid
 
 from fastapi.testclient import TestClient
@@ -21,11 +20,6 @@ def _register(client: TestClient, email: str) -> dict:
         json={"email": email, "full_name": "Audit Tester", "password": PASSWORD},
     )
     assert res.status_code == 201
-    verification = client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": client.app.state.test_email_sender.latest_token},
-    )
-    assert verification.status_code == 200, verification.text
     return res.json()
 
 
@@ -96,7 +90,7 @@ def test_g5_every_required_action_creates_single_valid_audit_entry(
     assert actions.count(("DOWNLOAD", "success")) == 1
     assert actions.count(("REVOKE", "success")) == 1
     assert actions.count(("LOGIN", "success")) == 3
-    assert actions.count(("EMAIL_VERIFICATION", "success")) == 2
+    assert actions.count(("REGISTER", "success")) == 2
 
     for entry in entries:
         assert entry.created_at is not None
@@ -251,7 +245,6 @@ def test_audit_log_access_control_and_filtering(client: TestClient, db_session: 
         password_hash=hash_password(PASSWORD),
         role=UserRole.ADMIN,
         is_active=True,
-        email_verified_at=datetime.now(timezone.utc),
     )
     db_session.add(admin_user)
     db_session.commit()

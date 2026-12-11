@@ -13,8 +13,6 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -30,30 +28,11 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
     }
   }
 
-  async function handleResendVerification() {
-    setError(null);
-    setResendNotice(null);
-    if (!email.trim()) {
-      setError("Enter your email address first.");
-      return;
-    }
-    setResending(true);
-    try {
-      const response = await api.resendVerification(email);
-      setResendNotice(response.message);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not request a verification email.");
-    } finally {
-      setResending(false);
-    }
-  }
-
   return (
     <section className="card">
       <h2>Sign In to TrustVault</h2>
       <p className="muted">Authenticated session cookies and CSRF protection are enforced.</p>
       {notice && <div className="alert alert-info">{notice}</div>}
-      {resendNotice && <div className="alert alert-info">{resendNotice}</div>}
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="login-email">Email</label>
@@ -90,15 +69,6 @@ export function LoginPage({ notice, onSuccess, onSwitchToRegister }: LoginPagePr
             Create Account
           </button>
         </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={handleResendVerification}
-          disabled={resending || submitting}
-          style={{ marginTop: "0.75rem" }}
-        >
-          {resending ? "Sending..." : "Resend verification email"}
-        </button>
       </form>
     </section>
   );

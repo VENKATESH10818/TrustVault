@@ -20,10 +20,6 @@ class UserRepository:
         stmt = select(User).where(User.email == normalized)
         return self._db.scalar(stmt)
 
-    def get_by_verification_token_hash(self, token_hash: str) -> User | None:
-        stmt = select(User).where(User.email_verification_token_hash == token_hash)
-        return self._db.scalar(stmt)
-
     def search_active_recipients(
         self,
         *,
@@ -33,7 +29,6 @@ class UserRepository:
     ) -> list[User]:
         stmt = select(User).where(
             User.is_active.is_(True),
-            User.email_verified_at.is_not(None),
             User.id != exclude_user_id,
         )
         cleaned = query.strip()

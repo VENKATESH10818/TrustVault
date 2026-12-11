@@ -39,22 +39,6 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class VerifyEmailRequest(BaseModel):
-    """One-time email verification token."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    token: str = Field(min_length=32, max_length=200)
-
-
-class ResendVerificationRequest(BaseModel):
-    """Request a fresh email verification link."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    email: EmailStr
-
-
 class MessageResponse(BaseModel):
     """Generic status message response."""
 

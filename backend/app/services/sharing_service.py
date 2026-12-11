@@ -41,8 +41,6 @@ class SharingService:
         recipient = self._users.get_by_email(recipient_email)
         if recipient is None or not recipient.is_active:
             raise NotFoundError("Recipient account not found.")
-        if recipient.email_verified_at is None:
-            raise NotFoundError("Recipient account not found.")
         if recipient.id == document_owner_id or recipient.id == granted_by_id:
             raise ConflictError("You cannot share a document with its owner or yourself.")
         if self._shares.get_unrevoked_share(document_id, recipient.id) is not None:

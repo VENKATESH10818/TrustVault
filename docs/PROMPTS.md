@@ -115,12 +115,12 @@ AI-generated change was correct simply because it passed a test.
   configuration regression test.
 - **Evidence:** `app/main.py`; `test_configuration.py::test_production_settings_reject_wildcard_trusted_hosts`.
 
-### 12. Inbox ownership during account creation
+### 12. Inbox verification (removed)
 
-- **Need:** Reject sign-in from accounts created with an address the user does not control.
-- **Design:** Keep the existing Pydantic email syntax validation and add a single-use, 24-hour inbox verification token. Store only its HMAC digest, rate-limit resends, require verification before login, and avoid sending the token in an API response.
-- **Safety detail:** The emailed URL carries the token in its fragment; the frontend requires a button click before submitting it. Existing accounts are backfilled as verified to prevent deployment lockout.
-- **Evidence:** `test_email_verification.py`; SMTP configuration and delivery require testing with the chosen provider before production use.
+- **Original need:** Reject sign-in from accounts created with an address the user does not control.
+- **Change:** Inbox verification was removed after the project no longer required it. Registration now relies on email syntax validation and password policy; accounts can sign in immediately.
+- **Database compatibility:** Migration `20261211_0006` removes the verification columns introduced by `20261211_0005`.
+- **Evidence:** `test_registration.py` covers registration without email delivery and confirms the old verification endpoints are gone.
 
 ## Verification commands used
 
@@ -141,7 +141,7 @@ npm audit --omit=dev
 
 ## Actual result summary
 
-- Backend/SQLite: **55 tests passed** after the latest changes
+- Backend/SQLite: **58 tests passed** after inbox verification was removed
 - PostgreSQL: **53 tests passed** before the R2 and trusted-host additions
 - Frontend lint/build: passed
 - Mypy/Ruff/Bandit: passed

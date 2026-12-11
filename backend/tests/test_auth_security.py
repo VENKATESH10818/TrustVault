@@ -22,11 +22,6 @@ def _register_user(client: TestClient, email: str, full_name: str = "Alice User"
         json={"email": email, "full_name": full_name, "password": VALID_PASSWORD},
     )
     assert res.status_code == 201, res.text
-    verification = client.post(
-        "/api/v1/auth/verify-email",
-        json={"token": client.app.state.test_email_sender.latest_token},
-    )
-    assert verification.status_code == 200, verification.text
     return res.json()
 
 

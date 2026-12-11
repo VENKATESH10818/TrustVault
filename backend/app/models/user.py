@@ -1,8 +1,7 @@
-from datetime import datetime
 import enum
 import uuid
 
-from sqlalchemy import Boolean, DateTime, Enum, Index, String, Uuid
+from sqlalchemy import Boolean, Enum, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -19,10 +18,6 @@ class User(TimestampMixin, Base):
     """Registered user account."""
 
     __tablename__ = "users"
-    __table_args__ = (
-        Index("ix_users_email_verification_token_hash", "email_verification_token_hash", unique=True),
-    )
-
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         primary_key=True,
@@ -48,18 +43,5 @@ class User(TimestampMixin, Base):
         default=True,
         server_default="true",
     )
-    email_verified_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-    email_verification_token_hash: Mapped[str | None] = mapped_column(
-        String(64),
-        nullable=True,
-    )
-    email_verification_expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-
     sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
     owned_documents = relationship("Document", back_populates="owner", foreign_keys="Document.owner_id")
