@@ -2,6 +2,11 @@
 
 A security-first, verifiable document-sharing platform built with **FastAPI**, **PostgreSQL**, **SQLAlchemy**, **Alembic**, and **React + TypeScript**.
 
+## Live Deployment
+
+- [Backend](https://trustvault-p0rv.onrender.com)
+- [Frontend](https://venkatesh10818-trustvault.onrender.com)
+
 ---
 
 ## Problem Statement
