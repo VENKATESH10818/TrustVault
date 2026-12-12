@@ -4,7 +4,7 @@ A security-first, verifiable document-sharing platform built with **FastAPI**, *
 
 ## Live Deployment
 
-- [Backend](https://trustvault-p0rv.onrender.com)
+- [Backend](https://trustvault-p0rv.onrender.com/api/v1/health)
 - [Frontend](https://venkatesh10818-trustvault.onrender.com)
 
 ---
