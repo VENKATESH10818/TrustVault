@@ -122,6 +122,18 @@ AI-generated change was correct simply because it passed a test.
 - **Database compatibility:** Migration `20261211_0006` removes the verification columns introduced by `20261211_0005`.
 - **Evidence:** `test_registration.py` covers registration without email delivery and confirms the old verification endpoints are gone.
 
+### 13. Stale account and deployment documentation
+
+- **Mistakes found:** The README still claimed inbox verification was required, while registration
+  allows users to sign in without it. Deployment docs also said there were no public URLs after the
+  Render URLs had been added.
+- **Review method:** Compared the README with the registration route and checked both public URLs,
+  including the backend health endpoint.
+- **Correction:** Updated the README account description and recorded the observed public health
+  checks separately from untested authenticated production workflows.
+- **Evidence:** `app/routers/auth.py`; frontend HTTP 200; backend `/api/v1/health` HTTP 200 with a
+  successful database connectivity response.
+
 ## Verification commands used
 
 ```powershell
@@ -141,15 +153,16 @@ npm audit --omit=dev
 
 ## Actual result summary
 
-- Backend/SQLite: **58 tests passed** after inbox verification was removed
-- PostgreSQL: **53 tests passed** before the R2 and trusted-host additions
-- Frontend lint/build: passed
-- Mypy/Ruff/Bandit: passed
-- pip-audit: no known vulnerabilities
-- npm production audit: zero vulnerabilities
-- Alembic schema drift: previously verified
-- Docker runtime: previously verified
-- Public deployment: not yet verified
+- Current backend run (2026-12-12): **58 tests passed** on isolated in-memory SQLite, with five
+  dependency deprecation warnings. PostgreSQL-specific tests were not run because the configured
+  local test server at `localhost:5433` was unavailable.
+- Current frontend run (2026-12-12): ESLint and production build passed.
+- Current public check (2026-12-12): frontend returned HTTP 200; backend `/api/v1/health` returned
+  HTTP 200 and reported database connectivity.
+- Not verified against the live deployment: authenticated G1–G5 acceptance flows, storage
+  persistence across restart, PostgreSQL audit-role/trigger guarantees, or the submission form.
+- Mypy/Ruff/Bandit, dependency audits, PostgreSQL tests, Alembic, and Docker checks were reported
+  as passing in earlier project work; they were not rerun for this update.
 
 ## Design decisions
 
@@ -163,6 +176,7 @@ npm audit --omit=dev
 
 ## What was not fabricated
 
-No public URL, external database migration, external R2 persistence test, public screenshot, or
-public G1–G5 acceptance run is claimed by this document. Those items require the project owner to
-authorize the real provider accounts and production resources.
+The public health checks are not represented as a successful end-to-end security acceptance test.
+This log does not claim that the deployed storage provider, data persistence after restart, live
+audit-chain integrity, or submission-form completion has been verified. Those checks require
+authorized access to the deployed application and its provider configuration.

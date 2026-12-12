@@ -1,10 +1,22 @@
-# TrustVault — Production Deployment Readiness Report
+# TrustVault — Deployment Status and Verification Report
 
 ## Status
 
-**Phase 3 implementation is complete and all local and test security gates pass.**
-**External production deployment is not complete.** Public URLs, external PostgreSQL, private
-object storage, and public end-to-end evidence require provider accounts and explicit approval.
+**The public proof-of-concept is reachable; production security acceptance is not complete.**
+This report distinguishes endpoint health from unverified authenticated workflows, storage
+persistence, and PostgreSQL-specific audit guarantees.
+
+## Public deployment checks (2026-12-12)
+
+| Component | URL/check | Observed result |
+|---|---|---|
+| Frontend | [TrustVault frontend](https://venkatesh10818-trustvault.onrender.com) | HTTP 200; application HTML served |
+| Backend | [Backend health](https://trustvault-p0rv.onrender.com/api/v1/health) | HTTP 200; `{"status":"ok","database":"connected"}` |
+
+These are availability checks only. No account was created and no authenticated upload, sharing,
+permission, revocation, audit, or restart-persistence workflow was run against the public service.
+The deployment's active storage backend, provider plan, database role separation, and production
+audit-chain validity were not inspected and must not be inferred from the health response.
 
 ## Production Readiness Inspection
 
@@ -14,47 +26,36 @@ object storage, and public end-to-end evidence require provider accounts and exp
 - Frontend: React, TypeScript, Vite
 - Authentication: database-backed opaque sessions, HttpOnly/Secure cookies, CSRF token
 - Documents: private backend streaming, live authorization, UUIDv4 storage keys
-- Storage: local filesystem backend plus a newly implemented S3/R2-compatible backend
+- Storage: code supports local filesystem and S3/R2-compatible backends; deployed selection and persistence are unverified
 - Audit: HMAC-SHA256 chain with PostgreSQL immutability trigger and role separation
-- Deployment: HTTPS-terminating frontend static hosting plus a separate backend service
+- Deployment: separate public frontend and backend URLs on Render; database connectivity confirmed by the health route
 
-### Existing deployment blockers
+### Unverified production acceptance conditions
 
-1. `STORAGE_BACKEND` previously supported only local files. This is now supplemented by R2
-   support, but R2 credentials and a private bucket are still required.
-2. Production PostgreSQL is not provisioned or migrated.
-3. Public frontend and backend URLs do not exist yet.
-4. Cross-origin production cookies require `COOKIE_SAMESITE=none`,
-   `COOKIE_SECURE=true`, exact `CORS_ORIGINS`, and the real HTTPS frontend origin.
-5. Render free web services spin down after inactivity and use an ephemeral filesystem.
-   Therefore local storage is not usable for redeployment persistence.
-6. Render free PostgreSQL expires after 30 days and is not suitable for durable production.
+1. Confirm which storage backend is configured on the deployed service. If it is local filesystem
+   storage, verify the host's persistence characteristics before relying on uploaded files.
+2. Verify database provider, migration revision, and separation of runtime and migration roles.
+3. Exercise registration, login, upload, view/download permissions, revocation, and audit visibility
+   over HTTPS using two ordinary accounts.
+4. Verify cookies, CORS, and CSRF behavior with the deployed frontend origin.
+5. Test upload/download after a service restart or redeploy to establish persistence.
+6. Verify the production audit chain and confirm runtime database privileges prevent audit-row edits
+   and deletes.
+7. Confirm private repository visibility in GitHub settings and complete the required submission form.
 
-## Recommended Zero-Cost Architecture
+## Observed Hosting and Unknown Configuration
 
-| Component | Recommended service | Cost/status |
+| Component | Observed or supported | Not verified |
 |---|---|---|
-| Frontend | Cloudflare Pages or Vercel Hobby | Free HTTPS static hosting, subject to current provider limits |
-| Backend | Render Free Web Service | $0 compute; 512 MB RAM, idle spin-down, ephemeral filesystem |
-| PostgreSQL | Neon Free | $0 permanent Free plan, subject to project/compute/storage limits |
-| Documents | Cloudflare R2 private bucket | S3-compatible; verify the account's current free allowance before use |
+| Frontend | Public hostname is on Render | Service type, plan, and deployment settings |
+| Backend | Public hostname is on Render; health route responds | Service plan and environment settings |
+| Database | PostgreSQL connectivity reported by the backend health route | Provider, version, migration revision, and runtime/migration roles |
+| Document storage | Code supports local storage and private S3/R2-compatible storage | Active backend, bucket privacy, and persistence across restarts |
 
-Render was selected for backend convenience because the account and repository workflow are
-already available, but its free web-service tier explicitly warns against production use:
-services spin down, local filesystem changes are lost on redeploy/restart, and free PostgreSQL
-has a 30-day expiration.
+Provider limits and persistence characteristics depend on the configured plan. Confirm them in the
+provider console before making availability or durability claims.
 
-Neon is the recommended database provider because it offers a permanent Free plan with no credit
-card required. Its current public terms allow 100 CU-hours per project, 1 GB Postgres storage per
-project, 20 GB account storage, and 5 GB public egress per project; actual account limits must
-be confirmed in the Neon console.
-
-Cloudflare R2 is the recommended persistent document store because it uses an S3-compatible API
-and private buckets can remain inaccessible to the public. The application now supports R2 behind
-`STORAGE_BACKEND=r2`. A free R2 allowance must be verified in the Cloudflare account; if the
-allowance or account setup is unavailable, this is a deployment blocker.
-
-## Required Environment Variables
+## Production Configuration Reference (not verified against the live service)
 
 No values are stored in source.
 
@@ -70,12 +71,9 @@ Backend:
 - `COOKIE_SAMESITE=none`
 - `TRUST_PROXY_HEADERS=true`
 - `CORS_ORIGINS`
-- `STORAGE_BACKEND=r2`
-- `R2_ACCOUNT_ID`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
-- `R2_BUCKET_NAME`
-- `R2_ENDPOINT_URL` (optional; derived if omitted)
+- `STORAGE_BACKEND=local` or `STORAGE_BACKEND=r2`
+- For R2 only: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME`
+- `R2_ENDPOINT_URL` is optional when using R2
 - `MAX_UPLOAD_SIZE_BYTES`
 - Login and registration rate-limit variables
 
@@ -83,12 +81,14 @@ Frontend build:
 
 - `VITE_API_BASE_URL=https://<real-backend-host>/api/v1`
 
-## Deployment Procedure
+## Reference Procedure for a New Deployment
 
-1. Create and authenticate the Neon project.
+The following is a setup reference, not a record of steps completed for the current deployment.
+
+1. Provision and authenticate a PostgreSQL project with the chosen provider.
 2. Create separate PostgreSQL migration and runtime roles.
 3. Configure TLS/database URL variables outside Git.
-4. Create a private, non-public Cloudflare R2 bucket and API credential.
+4. If using R2, create a private bucket and API credential.
 5. Approve the first production migration explicitly.
 6. Run `alembic upgrade head` using `MIGRATION_DATABASE_URL`.
 7. Deploy the backend with `DATABASE_URL` set to the runtime role.
@@ -101,59 +101,61 @@ separate; the migration role must retain schema ownership and the runtime role m
 
 ## Document Storage Procedure
 
-Set `STORAGE_BACKEND=r2` and configure R2 variables. The backend validates the extension, MIME
-type, magic bytes, UTF-8 content, filename, and 10 MiB size limit before uploading a UUIDv4 key
-to R2. All document delivery continues through authenticated backend authorization checks.
+When using R2, set `STORAGE_BACKEND=r2` and configure the R2 variables in the provider's secret
+manager. The backend validates the extension, MIME type, magic bytes, UTF-8 content, filename, and
+10 MiB size limit before uploading a UUIDv4 key. Document delivery remains behind backend
+authorization checks. This describes a supported configuration; it does not confirm that the
+public deployment currently uses R2 or that its bucket is private.
 
-No R2 bucket is public. The object-store credentials must not be exposed to the frontend.
+Never expose object-store credentials to the frontend.
 
 ## Deployment Checklist
 
-- [ ] Neon account/project created with no paid upgrade
+- [ ] Production PostgreSQL provider and project confirmed
 - [ ] Production migration and runtime database roles created
 - [ ] `DATABASE_URL` and `MIGRATION_DATABASE_URL` set only in provider secrets
 - [ ] Production Alembic revision verified
-- [ ] R2/Neon object storage account created with no paid upgrade
-- [ ] R2 private bucket and API credentials configured
-- [ ] Backend HTTPS URL verified
-- [ ] Backend `/api/v1/health` returns 200
-- [ ] Frontend HTTPS URL verified
+- [ ] Deployed storage backend and its persistence behavior confirmed
+- [ ] If using R2: private bucket and API credentials configured
+- [x] Backend HTTPS URL responds
+- [x] Backend `/api/v1/health` returns 200 and reports database connected
+- [x] Frontend HTTPS URL responds
 - [ ] `CORS_ORIGINS` matches only the frontend origin
 - [ ] Secure cross-site session cookies verified
 - [ ] Upload/retrieve/revoke/audit workflows pass over HTTPS
 - [ ] Restart/deployment persistence verified
 - [ ] Audit chain verified through production CLI/API
 - [ ] Runtime role denied audit UPDATE/DELETE/trigger/schema operations
-- [ ] Public screenshots and deployment report updated
-- [ ] Repository remains private
+- [ ] Public screenshots and full end-to-end results recorded
+- [ ] Repository private visibility confirmed in GitHub settings
+- [ ] Submission form completed and checked
 
 ## Current Verification
 
-Verified locally before external deployment:
+Observed in this review on 2026-12-12:
 
-- SQLite/PostgreSQL pytest suites: 54 tests after R2 support
-- Frontend lint: passed
-- Frontend build: passed
-- Mypy: 48 source files, no issues
-- Ruff: passed
-- Bandit: passed
-- Docker Compose: both configurations validate
-- R2 storage abstraction: focused round-trip test passed
-- Alembic: previously no schema drift
+- Backend: 58 pytest tests passed on isolated in-memory SQLite, with five dependency deprecation warnings.
+- PostgreSQL: not run; the configured local test server at `localhost:5433` was unavailable.
+- Frontend: ESLint and production build passed.
+- Live endpoints: frontend HTTP 200; backend health HTTP 200 with database connectivity.
+- Live authenticated workflows, storage persistence, production audit verification, provider settings,
+  and form completion: not verified.
+
+Mypy, Ruff, Bandit, dependency audits, Docker Compose, R2 storage abstraction, and Alembic checks
+were reported as passing in earlier project work; they were not rerun for this report.
 
 ## Known Limitations
 
-- No public URL or public HTTPS evidence exists yet.
-- No external PostgreSQL migration is completed.
-- No external R2/Neon object storage bucket is configured.
-- Render's free web service can spin down and is unsuitable for persistent local storage.
-- Render's free PostgreSQL expires after 30 days.
-- Render's free web tier has bandwidth and build limits and may suspend on unusual service-origin
-  traffic. It is suitable only for a reversible free proof of concept, not durable production.
-- A zero-cost deployment cannot guarantee uptime, backups, or multi-replica availability.
+- Public URL and basic HTTPS health evidence exist, but authenticated production behavior is unverified.
+- The production storage backend, bucket privacy, and file persistence across restart are unknown.
+- Database connectivity is confirmed; provider, migration revision, and runtime/migration privilege
+  separation are not confirmed.
+- PostgreSQL-specific audit immutability and production HMAC-chain validity have not been verified
+  against the deployed database.
+- Provider uptime, backup, persistence, and free-tier limits depend on the actual plan and must be
+  checked in the provider console.
 
 ## Deployment Boundary
 
-Proceed only after the user creates/authorizes the Neon and Cloudflare accounts or supplies
-platform access through the provider's normal secret management flow. Never ask for secrets to
-be pasted into source or chat. Do not create a paid database, disk, compute plan, or credit balance.
+Use provider dashboards and secret managers to verify configuration. Never paste secrets into source
+control or public documentation. Do not create paid infrastructure without explicit approval.

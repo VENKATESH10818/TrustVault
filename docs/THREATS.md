@@ -3,21 +3,37 @@
 This document lists the security threats relevant to TrustVault, the implemented control, the exact
 automated evidence, and the remaining limitation.
 
-## Verification status
+## Verification status (2026-12-12)
 
-The following results were executed locally against the repository:
+Results observed during the latest local and public checks:
 
-- Backend/SQLite pytest suite: **55 passed** after the latest changes
-- PostgreSQL 16 suite: **53 passed** before the R2 and trusted-host additions
-- G1–G5 security gates: **passed**
-- Audit CLI: **valid**, verified against the local test chain
-- Frontend build and lint: **passed**
-- Mypy, Ruff, Bandit: **passed**
-- pip-audit: **no known vulnerabilities found**
-- npm audit: **0 production vulnerabilities**
+- Backend suite: **58 passed** using the isolated in-memory SQLite test setup. Five dependency
+  deprecation warnings were reported.
+- PostgreSQL-specific suite: **not run in this verification**. The configured local PostgreSQL
+  test server at `localhost:5433` was unavailable. SQLite passing does not verify PostgreSQL role
+  privileges, migration behavior, or trigger enforcement.
+- G1–G5 automated cases: passed as part of the SQLite suite; this is local test evidence, not proof
+  that the deployed service has passed the same acceptance tests.
+- Frontend ESLint and production build: **passed**.
+- Public reachability: the frontend returned HTTP 200. Backend `/api/v1/health` returned HTTP 200
+  with `{"status":"ok","database":"connected"}`.
+- Authenticated public G1–G5 flows, object-storage persistence across restart, and production audit
+  verification: **not tested**.
 
-No public deployment URL was available during this verification. The deployment result is therefore
-documented separately in `PRODUCTION_DEPLOYMENT_REPORT.md` and must be repeated on a public host.
+The latest backend run used this isolated SQLite configuration from the repository root:
+
+```powershell
+$env:TEST_DATABASE_URL = "sqlite:///:memory:"
+$env:TEST_MIGRATION_DATABASE_URL = "sqlite://migration@/:memory:"
+.\backend\.venv\Scripts\python.exe -m pytest -q
+```
+
+The second URL is only a test setting for configuration validation; the SQLite fixture uses one
+in-memory engine. This run does not exercise PostgreSQL migrations, role privileges, or triggers.
+
+Mypy, Ruff, Bandit, pip-audit, npm audit, Docker, and Alembic checks are documented as passing in
+earlier project verification, but were not rerun during these latest checks. See
+`PRODUCTION_DEPLOYMENT_REPORT.md` for the deployment-specific verification boundary.
 
 ## Threat-to-test matrix
 
