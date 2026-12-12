@@ -106,7 +106,9 @@ AI-generated change was correct simply because it passed a test.
 - **Evidence:** `app/storage/r2.py`;
   `test_storage_security.py::test_r2_private_storage_round_trip_and_unpredictable_key`;
   `docs/PRODUCTION_DEPLOYMENT_REPORT.md`.
-- **Honesty boundary:** The external R2 bucket and public persistence flow have not yet been exercised.
+- **Honesty boundary:** The external R2 configuration has not been inspected. The project owner
+  reports successful file retrieval after restart; the exact public test procedure and storage
+  provider were not captured in this review.
 
 ### 11. Trusted-host production configuration
 
@@ -159,8 +161,9 @@ npm audit --omit=dev
 - Current frontend run (2026-12-12): ESLint and production build passed.
 - Current public check (2026-12-12): frontend returned HTTP 200; backend `/api/v1/health` returned
   HTTP 200 and reported database connectivity.
-- Not verified against the live deployment: authenticated G1–G5 acceptance flows, storage
-  persistence across restart, PostgreSQL audit-role/trigger guarantees, or the submission form.
+- Not verified against the live deployment: authenticated G1–G5 acceptance flows, PostgreSQL
+  audit-role/trigger guarantees, or the submission form. The owner reports file persistence across
+  restart was verified; the test details were not captured in this review.
 - Mypy/Ruff/Bandit, dependency audits, PostgreSQL tests, Alembic, and Docker checks were reported
   as passing in earlier project work; they were not rerun for this update.
 
@@ -177,6 +180,6 @@ npm audit --omit=dev
 ## What was not fabricated
 
 The public health checks are not represented as a successful end-to-end security acceptance test.
-This log does not claim that the deployed storage provider, data persistence after restart, live
-audit-chain integrity, or submission-form completion has been verified. Those checks require
-authorized access to the deployed application and its provider configuration.
+The owner reports file persistence after restart was verified, but this log does not claim to have
+independently reproduced it or identified the deployed storage provider. Live audit-chain integrity
+and submission-form completion have not been verified.

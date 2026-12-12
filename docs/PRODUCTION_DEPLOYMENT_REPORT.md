@@ -3,8 +3,8 @@
 ## Status
 
 **The public proof-of-concept is reachable; production security acceptance is not complete.**
-This report distinguishes endpoint health from unverified authenticated workflows, storage
-persistence, and PostgreSQL-specific audit guarantees.
+This report distinguishes endpoint health and owner-reported file persistence from authenticated
+security workflows and PostgreSQL-specific audit guarantees that remain unverified.
 
 ## Public deployment checks (2026-12-12)
 
@@ -13,10 +13,10 @@ persistence, and PostgreSQL-specific audit guarantees.
 | Frontend | [TrustVault frontend](https://venkatesh10818-trustvault.onrender.com) | HTTP 200; application HTML served |
 | Backend | [Backend health](https://trustvault-p0rv.onrender.com/api/v1/health) | HTTP 200; `{"status":"ok","database":"connected"}` |
 
-These are availability checks only. No account was created and no authenticated upload, sharing,
-permission, revocation, audit, or restart-persistence workflow was run against the public service.
-The deployment's active storage backend, provider plan, database role separation, and production
-audit-chain validity were not inspected and must not be inferred from the health response.
+These HTTP checks only establish availability and database connectivity. No authenticated
+authorization, sharing, revocation, or audit acceptance workflow was run in this review. The owner
+reports that a file remained accessible after a service restart; the test procedure and deployed
+storage configuration were not independently captured here.
 
 ## Production Readiness Inspection
 
@@ -26,19 +26,19 @@ audit-chain validity were not inspected and must not be inferred from the health
 - Frontend: React, TypeScript, Vite
 - Authentication: database-backed opaque sessions, HttpOnly/Secure cookies, CSRF token
 - Documents: private backend streaming, live authorization, UUIDv4 storage keys
-- Storage: code supports local filesystem and S3/R2-compatible backends; deployed selection and persistence are unverified
+- Storage: code supports local filesystem and S3/R2-compatible backends; deployed selection and persistence mechanism are unknown
 - Audit: HMAC-SHA256 chain with PostgreSQL immutability trigger and role separation
 - Deployment: separate public frontend and backend URLs on Render; database connectivity confirmed by the health route
 
 ### Unverified production acceptance conditions
 
-1. Confirm which storage backend is configured on the deployed service. If it is local filesystem
-   storage, verify the host's persistence characteristics before relying on uploaded files.
+1. Record which storage backend is configured and how persistence is provided; the owner reports
+   successful file retrieval after a restart, but the configuration is not inspected here.
 2. Verify database provider, migration revision, and separation of runtime and migration roles.
 3. Exercise registration, login, upload, view/download permissions, revocation, and audit visibility
    over HTTPS using two ordinary accounts.
 4. Verify cookies, CORS, and CSRF behavior with the deployed frontend origin.
-5. Test upload/download after a service restart or redeploy to establish persistence.
+5. Record the storage provider and test procedure for the owner-reported restart-persistence result.
 6. Verify the production audit chain and confirm runtime database privileges prevent audit-row edits
    and deletes.
 7. Confirm private repository visibility in GitHub settings and complete the required submission form.
@@ -50,7 +50,7 @@ audit-chain validity were not inspected and must not be inferred from the health
 | Frontend | Public hostname is on Render | Service type, plan, and deployment settings |
 | Backend | Public hostname is on Render; health route responds | Service plan and environment settings |
 | Database | PostgreSQL connectivity reported by the backend health route | Provider, version, migration revision, and runtime/migration roles |
-| Document storage | Code supports local storage and private S3/R2-compatible storage | Active backend, bucket privacy, and persistence across restarts |
+| Document storage | Code supports local storage and private S3/R2-compatible storage; owner reports retrieval after restart worked | Active backend, bucket privacy, and persistence mechanism |
 
 Provider limits and persistence characteristics depend on the configured plan. Confirm them in the
 provider console before making availability or durability claims.
@@ -123,7 +123,7 @@ Never expose object-store credentials to the frontend.
 - [ ] `CORS_ORIGINS` matches only the frontend origin
 - [ ] Secure cross-site session cookies verified
 - [ ] Upload/retrieve/revoke/audit workflows pass over HTTPS
-- [ ] Restart/deployment persistence verified
+- [x] File retrievable after service restart (owner-reported; test details not captured)
 - [ ] Audit chain verified through production CLI/API
 - [ ] Runtime role denied audit UPDATE/DELETE/trigger/schema operations
 - [ ] Public screenshots and full end-to-end results recorded
@@ -138,8 +138,10 @@ Observed in this review on 2026-12-12:
 - PostgreSQL: not run; the configured local test server at `localhost:5433` was unavailable.
 - Frontend: ESLint and production build passed.
 - Live endpoints: frontend HTTP 200; backend health HTTP 200 with database connectivity.
-- Live authenticated workflows, storage persistence, production audit verification, provider settings,
-  and form completion: not verified.
+- File persistence after restart: owner-reported as verified; exact procedure and storage provider
+  were not independently recorded.
+- Live authenticated security workflows, production audit verification, provider settings, and form
+  completion: not verified.
 
 Mypy, Ruff, Bandit, dependency audits, Docker Compose, R2 storage abstraction, and Alembic checks
 were reported as passing in earlier project work; they were not rerun for this report.
@@ -147,7 +149,8 @@ were reported as passing in earlier project work; they were not rerun for this r
 ## Known Limitations
 
 - Public URL and basic HTTPS health evidence exist, but authenticated production behavior is unverified.
-- The production storage backend, bucket privacy, and file persistence across restart are unknown.
+- The production storage backend, bucket privacy, and persistence mechanism are unknown. File
+  retrieval after a restart is owner-reported as verified, but the test details are not recorded here.
 - Database connectivity is confirmed; provider, migration revision, and runtime/migration privilege
   separation are not confirmed.
 - PostgreSQL-specific audit immutability and production HMAC-chain validity have not been verified

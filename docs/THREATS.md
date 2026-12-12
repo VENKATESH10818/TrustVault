@@ -17,8 +17,9 @@ Results observed during the latest local and public checks:
 - Frontend ESLint and production build: **passed**.
 - Public reachability: the frontend returned HTTP 200. Backend `/api/v1/health` returned HTTP 200
   with `{"status":"ok","database":"connected"}`.
-- Authenticated public G1–G5 flows, object-storage persistence across restart, and production audit
-  verification: **not tested**.
+- Authenticated public G1–G5 flows and production audit verification: **not tested**.
+- File retrieval after restart: reported by the project owner as verified; the procedure and storage
+  provider were not independently captured in this review.
 
 The latest backend run used this isolated SQLite configuration from the repository root:
 
